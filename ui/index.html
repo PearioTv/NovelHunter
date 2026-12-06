@@ -1,0 +1,336 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Novel Hunter — من الويب إلى EPUB</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="glow glow-a"></div>
+  <div class="glow glow-b"></div>
+
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="logo">
+          <img src="novel-hunter.png" alt="Novel Hunter" />
+        </div>
+        <div class="brand-text">
+          <h1>Novel Hunter</h1>
+          <p>حوّل رواياتك إلى كتب إلكترونية</p>
+        </div>
+      </div>
+
+      <section class="card">
+        <div class="card-title">
+          <span class="step">1</span>
+          <h2>المصدر</h2>
+        </div>
+        <label class="label" for="url">رابط الرواية أو صفحة الفهرس</label>
+        <div class="url-row">
+          <input id="url" dir="ltr" type="url" placeholder="https://www.royalroad.com/fiction/..." autocomplete="off" spellcheck="false" />
+        </div>
+        <button id="loadBtn" class="btn primary full">
+          <span class="btn-label">جلب الفصول</span>
+          <span class="spinner hidden"></span>
+        </button>
+        <p class="hint">الصق رابط صفحة الرواية أو صفحة قائمة الفصول، ثم اضغط «جلب الفصول».</p>
+
+        <details class="advanced">
+          <summary>خيارات متقدمة</summary>
+          <div class="field">
+            <label class="label" for="toc">رابط الفهرس (اختياري)</label>
+            <input id="toc" dir="ltr" type="url" placeholder="https://..." />
+          </div>
+          <div class="field">
+            <label class="label" for="adapter">المُحلّل</label>
+            <select id="adapter">
+              <option value="">اكتشاف تلقائي</option>
+            </select>
+          </div>
+          <div class="field">
+            <label class="label" for="delay">التأخير بين الطلبات (مللي ثانية)</label>
+            <input id="delay" type="number" min="0" step="100" value="800" />
+          </div>
+          <label class="check"><input type="checkbox" id="noImages" /> تجاهل الصور</label>
+          <label class="check"><input type="checkbox" id="removeNotes" /> حذف ملاحظات المؤلف</label>
+          <label class="check"><input type="checkbox" id="resumeDownload" checked /> استئناف التنزيل (حفظ الفصول المنزّلة)</label>
+
+          <div class="field" style="margin-top: 14px">
+            <label class="label" for="unlock">فتح الفصول المقفلة في WTR-Lab (يستهلك تذاكر)</label>
+            <select id="unlock">
+              <option value="">لا، لا تفتح شيئًا (افتراضي)</option>
+              <option value="10">فتح 10 فصول</option>
+              <option value="25">فتح 25 فصلًا</option>
+              <option value="50">فتح 50 فصلًا</option>
+              <option value="100">فتح 100 فصل</option>
+              <option value="all">فتح كل الفصول المتبقية</option>
+            </select>
+            <p class="hint">
+              يستخدم رصيد التذاكر في حسابك على WTR-Lab، ويعمل فقط مع كوكيز مسجّلة.
+              تُطبع التكلفة والرصيد في السجل قبل الخصم، ولن يُخصم شيء إذا كان الرصيد غير كافٍ.
+              اتركه على «لا» إن لم تكن تريد خصم تذاكر.
+            </p>
+          </div>
+
+          <div class="field" style="margin-top: 14px">
+            <label class="label" for="cookiesText">كوكيز حسابك (الصق هنا أو اختر ملفًا)</label>
+            <textarea id="cookiesText" dir="ltr" rows="4" spellcheck="false"
+              placeholder="# Netscape HTTP Cookie File
+.wtr-lab.com	TRUE	/	TRUE	0	cf_clearance	...
+(أو سطر واحد: cf_clearance=...; session=...)"></textarea>
+            <p class="hint">
+              الصق محتوى ملف <code>cookies.txt</code> أو ملف JSON المصدَّر من متصفحك (بعد تسجيل الدخول للموقع)،
+              أو سطر <code>Cookie</code> جاهز. تُستخدم هذه الكوكيز في جلب قائمة الفصول وتنزيل متنها.
+            </p>
+          </div>
+          <div class="field">
+            <label class="label" for="cookiesFile">ملف كوكيز المتصفح (اختياري)</label>
+            <div class="file-row">
+              <input id="cookiesFile" dir="ltr" type="text" placeholder="cookies.txt" spellcheck="false" />
+              <button class="btn ghost sm" id="browseCookies">استعراض</button>
+            </div>
+            <p class="hint">صدّر الكوكيز من متصفحك بصيغة Netscape لفتح المواقع المحمية.</p>
+          </div>
+          <div class="field">
+            <label class="label" for="cookieHeader">ترويسة Cookie (اختياري)</label>
+            <input id="cookieHeader" dir="ltr" type="text" placeholder="cf_clearance=...; session=..." spellcheck="false" />
+          </div>
+          <div class="field">
+            <label class="label" for="userAgent">User-Agent (اختياري)</label>
+            <input id="userAgent" dir="ltr" type="text" placeholder="Mozilla/5.0 (Windows NT 10.0; Win64; x64) ..." spellcheck="false" />
+            <p class="hint">
+              مهم عند استخدام كوكي <code dir="ltr">cf_clearance</code>: انسخ UA من نفس المتصفح
+              الذي صدّرت منه الكوكيز (اكتب <code dir="ltr">chrome://version</code> في شريط العنوان).
+              عدم تطابقه يجعل Cloudflare يطلب تحديًا جديدًا.
+            </p>
+          </div>
+          <div class="field">
+            <label class="label">تسجيل الدخول داخل البرنامج (بدون تصدير كوكيز)</label>
+            <div class="file-row">
+              <button class="btn ghost sm" id="openWtrLogin" type="button">فتح نافذة تسجيل الدخول</button>
+              <button class="btn ghost sm" id="captureWtrCookies" type="button">التقاط الكوكيز الآن</button>
+            </div>
+            <p class="hint">
+              تفتح نافذة حقيقية لموقع WTR-Lab داخل البرنامج. سجّل الدخول وأكمل أي تحدي يظهر،
+              وسيلتقط البرنامج الكوكيز تلقائيًا (بما فيها كوكي الجلسة و<code dir="ltr">cf_clearance</code>)
+              ويضعها في الحقل أعلاه. هذه الطريقة تستخدم المتصفح الحقيقي والجلسة الحقيقية،
+              ولا تحاول كسر التحدي.
+            </p>
+          </div>
+          <div class="field">
+            <label class="label" for="turnstileToken">رمز Turnstile (اختياري)</label>            <input id="turnstileToken" dir="ltr" type="text" placeholder="0.xxxxx..." spellcheck="false" />
+            <p class="hint">
+              يطلبه موقع WTR-Lab عندما يشتبه في نشاط قراءة غير معتاد. لا يمكن حل تحدي
+              Cloudflare تلقائيًا دون متصفح حقيقي، لذلك استخدم زر «فتح نافذة تسجيل الدخول»
+              أعلاه: سجّل الدخول وأكمل التحدي مرة واحدة، وسيحتفظ الموقع بالتحقق للجلسة.
+              إن استمر الفشل بعدها فأعد فتح النافذة والتقاط الكوكيز. الرمز المتقدم يُلتقط من طلب
+              <code dir="ltr">POST /api/reader/get</code> أو
+              <code dir="ltr">/api/turnstile/verify</code> قبل إرساله (أوقف الطلب مؤقتًا
+              في Network) ويُستخدم مرة واحدة فقط.
+            </p>
+            <button class="btn ghost sm" id="openChallenge" type="button">فتح صفحة التحدي داخل البرنامج</button>
+          </div>
+        </details>
+      </section>
+
+      <section class="card hidden" id="metaCard">
+        <div class="card-title">
+          <span class="step">2</span>
+          <h2>بيانات الكتاب</h2>
+          <span class="badge" id="adapterBadge">—</span>
+        </div>
+        <div class="field">
+          <label class="label" for="bookTitle">العنوان</label>
+          <input id="bookTitle" type="text" />
+        </div>
+        <div class="field">
+          <label class="label" for="bookAuthor">المؤلف</label>
+          <input id="bookAuthor" type="text" />
+        </div>
+        <div class="row2">
+          <div class="field">
+            <label class="label" for="bookLanguage">اللغة</label>
+            <input id="bookLanguage" dir="ltr" type="text" />
+          </div>
+          <div class="field">
+            <label class="label">الناشر</label>
+            <div class="static-value" id="bookPublisher">—</div>
+          </div>
+        </div>
+        <div class="field">
+          <label class="label" for="bookDescription">الوصف</label>
+          <textarea id="bookDescription" rows="3"></textarea>
+        </div>
+        <div class="tags" id="bookTags"></div>
+      </section>
+
+      <div class="sidebar-foot">
+        <span class="dot"></span>
+        <span>يعمل محليًا بالكامل — لا تُرفع بياناتك إلى أي خدمة.</span>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div class="status-wrap">
+          <span class="status-dot" id="statusDot"></span>
+          <span class="status" id="status">جاهز للبدء</span>
+        </div>
+        <div class="top-actions">
+          <button id="aboutBtn" class="btn ghost about-btn" title="حول البرنامج والتبرع">حول</button>
+          <button id="clearBtn" class="btn ghost">مسح</button>
+          <button id="saveTxtBtn" class="btn ghost" disabled>حفظ TXT</button>
+          <button id="buildBtn" class="btn accent" disabled>إنشاء EPUB</button>
+        </div>
+      </header>
+
+      <section class="content" id="content">
+        <div class="empty" id="emptyState">
+          <div class="empty-art">
+            <svg viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <rect x="24" y="16" width="72" height="88" rx="14" stroke="url(#g2)" stroke-width="3"/>
+              <path d="M40 40h40M40 54h40M40 68h26" stroke="#64748b" stroke-width="3" stroke-linecap="round"/>
+              <circle cx="92" cy="88" r="16" fill="#0b1220" stroke="url(#g2)" stroke-width="3"/>
+              <path d="M86 88l4 4 8-8" stroke="#22d3ee" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+              <defs>
+                <linearGradient id="g2" x1="24" y1="16" x2="96" y2="104" gradientUnits="userSpaceOnUse">
+                  <stop stop-color="#818cf8"/><stop offset="1" stop-color="#22d3ee"/>
+                </linearGradient>
+              </defs>
+            </svg>
+          </div>
+          <h2>ابدأ بتحويل روايتك المفضلة</h2>
+          <p>ألصق رابط الرواية في الأعلى، وسيتولى البرنامج جمع الفصول والصور وبناء ملف EPUB جاهز للقراءة.</p>
+          <div class="feature-row">
+            <div class="feature"><span>📚</span> EPUB 3 قياسي</div>
+            <div class="feature"><span>🖼️</span> تضمين الصور</div>
+            <div class="feature"><span>🌐</span> دعم مواقع متعددة</div>
+          </div>
+        </div>
+
+        <div class="hidden" id="chaptersPanel">
+          <div class="panel-head">
+            <div class="panel-title">
+              <h2>الفصول</h2>
+              <span class="pill" id="chapterCount">0</span>
+            </div>
+            <div class="tools">
+              <input id="search" type="search" placeholder="ابحث في الفصول…" />
+              <button id="selectAll" class="btn ghost sm">تحديد الكل</button>
+              <button id="selectNone" class="btn ghost sm">إلغاء التحديد</button>
+            </div>
+          </div>
+          <div class="range-tools">
+            <span class="range-title">تحديد نطاق:</span>
+            <span>من الفصل</span>
+            <input id="rangeFrom" type="number" min="1" placeholder="77" />
+            <span>إلى</span>
+            <input id="rangeTo" type="number" min="1" placeholder="100" />
+            <button id="selectRange" class="btn sm primary-soft">تطبيق النطاق</button>
+            <span class="range-hint">مثال: من 77 إلى 100</span>
+          </div>
+          <div class="selection-info">
+            <span id="selectedCount">0 محدد</span>
+            <span id="filterInfo"></span>
+          </div>
+          <div class="chapter-list" id="chapterList"></div>
+        </div>
+
+        <div class="result-card hidden" id="resultCard">
+          <div class="result-icon">✅</div>
+          <div class="result-body">
+            <h3>تم إنشاء الكتاب بنجاح</h3>
+            <p id="resultPath" dir="ltr"></p>
+            <p class="result-meta" id="resultMeta"></p>
+          </div>
+          <div class="result-actions">
+            <button class="btn primary" id="openFileBtn">فتح الملف</button>
+            <button class="btn ghost" id="revealBtn">عرض المجلد</button>
+          </div>
+        </div>
+      </section>
+
+      <footer class="footer">
+        <div class="progress-row">
+          <span id="progressLabel">لا توجد عملية جارية</span>
+          <span id="progressPct">0%</span>
+        </div>
+        <div class="progress"><div id="progressFill"></div></div>
+        <button class="log-toggle" id="logToggle">سجل العمليات <span>▾</span></button>
+        <div class="log hidden" id="log" dir="ltr"></div>
+      </footer>
+    </main>
+  </div>
+
+  <div class="modal-overlay hidden" id="aboutOverlay" role="dialog" aria-modal="true" aria-labelledby="aboutTitle">
+    <div class="modal">
+      <button class="modal-close" id="aboutClose" type="button" aria-label="إغلاق">✕</button>
+
+      <div class="modal-hero">
+        <img src="novel-hunter.png" alt="" class="modal-logo" />
+        <div class="modal-hero-text">
+          <h2 id="aboutTitle">Novel Hunter</h2>
+          <p class="modal-tag">قنّاص الروايات — من الويب إلى EPUB</p>
+          <span class="version-pill">الإصدار <b id="appVersion">1.0.29</b></span>
+        </div>
+      </div>
+
+      <div class="modal-tabs" role="tablist">
+        <button class="modal-tab active" id="tabAbout" type="button" role="tab" aria-selected="true" aria-controls="panelAbout">حول البرنامج</button>
+        <button class="modal-tab" id="tabDonate" type="button" role="tab" aria-selected="false" aria-controls="panelDonate">التبرع والدعم</button>
+      </div>
+
+      <section class="modal-panel" id="panelAbout" role="tabpanel" aria-labelledby="tabAbout">
+        <p class="about-desc">
+          <b>Novel Hunter</b> برنامج سطح مكتب عربي يحوّل الروايات والقصص المنشورة على الويب
+          إلى ملفات <b>EPUB 3</b> قياسية جاهزة للقراءة على الكيندل وكوبو والهواتف وأي قارئ
+          إلكتروني. مكتوب بالكامل بلغة Rust، ويعمل محليًا دون رفع بياناتك إلى أي خدمة.
+        </p>
+        <ul class="about-points">
+          <li>دعم عشرات مواقع الروايات مع اكتشاف تلقائي للفهرس.</li>
+          <li>تضمين الصور والغلاف وتنظيف متن الفصل.</li>
+          <li>دعم WTR-Lab مع تسجيل الدخول والتحديات داخل البرنامج.</li>
+          <li>واجهة عربية داكنة بالكامل (RTL) وتصدير EPUB أو TXT.</li>
+        </ul>
+
+        <div class="contact-card">
+          <div class="contact-text">
+            <span class="contact-label">للتواصل والاقتراحات عبر تيليجرام</span>
+            <span class="contact-value" dir="ltr">https://t.me/Dowge</span>
+          </div>
+          <button class="btn primary-soft sm" id="openTelegram" type="button">فتح المحادثة</button>
+        </div>
+      </section>
+
+      <section class="modal-panel hidden" id="panelDonate" role="tabpanel" aria-labelledby="tabDonate">
+        <p class="about-desc">
+          إذا أعجبك البرنامج وأردت دعم تطويره واستمراره، يمكنك التبرع عبر Binance.
+          التبرع اختياري تمامًا، وشكرًا لك سواء تبرّعت أو لا.
+        </p>
+        <div class="donate-card">
+          <span class="donate-label">Binance ID</span>
+          <div class="donate-id-row">
+            <code id="binanceId" dir="ltr">874790493</code>
+            <button class="btn primary-soft sm" id="copyBinance" type="button">نسخ المعرّف</button>
+          </div>
+        </div>
+        <p class="hint">
+          انسخ المعرّف وألصقه في خانة «Binance Pay ← إرسال» داخل تطبيق Binance.
+          تأكد من اسم المستلم قبل تأكيد أي تحويل.
+        </p>
+      </section>
+
+      <footer class="modal-foot">
+        <span>صُنع بـ Rust — يعمل محليًا بالكامل</span>
+        <span class="foot-sep">•</span>
+        <span>الإصدار <span id="appVersionFoot">1.0.29</span></span>
+      </footer>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+  <script src="app.js"></script>
+</body>
+</html>

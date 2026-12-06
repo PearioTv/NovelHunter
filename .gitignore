@@ -1,0 +1,11 @@
+/target
+/out
+/dist
+/gen
+/samples
+/chapter.html
+/novel.html
+/page.html
+*.epub
+cookies*.txt
+*.cache/

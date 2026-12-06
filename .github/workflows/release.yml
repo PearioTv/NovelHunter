@@ -1,0 +1,41 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+
+      - name: Build release binaries
+        run: cargo build --release --bin webtoepub --bin webtoepub-gui
+
+      - name: Assemble Windows package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force release | Out-Null
+          Copy-Item target/release/webtoepub-gui.exe release/NovelHunter.exe
+          Copy-Item target/release/webtoepub.exe release/NovelHunter-cli.exe
+          Copy-Item README.md release/README-ar.md
+          Copy-Item icons/icon.ico release/NovelHunter.ico
+          Compress-Archive -Path release/* -DestinationPath "NovelHunter-${{ github.ref_name }}-windows-x64.zip"
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: NovelHunter-*-windows-x64.zip
+          generate_release_notes: true
