@@ -218,8 +218,8 @@ NovelHunter-cli.exe --cookies cookies.json --unlock all -o book.epub "https://wt
 المتطلبات: Rust 1.90+ (تم البناء بـ 1.99) على Windows، ومحرك WebView2 (موجود افتراضيًا في Windows 11).
 
 ```bash
-cd webtoepub
-cargo build --release --bin webtoepub --bin webtoepub-gui
+cd NovelHunter
+cargo build --release --bin NovelHunter --bin NovelHunter-gui
 ```
 
 - الواجهة: `target/release/webtoepub-gui.exe` (تُنشر باسم `NovelHunter.exe`)
@@ -278,4 +278,4 @@ webtoepub/
 
 ## الترخيص
 
-MIT. هذا المشروع غير مرتبط رسميًا بمشروع WebToEpub الأصلي.
+هذا مشروع  NovelHunter مصنوع من الصفر باستخدام Rust 
