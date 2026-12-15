@@ -69,7 +69,8 @@ No installer: unzip and run `NovelHunter.exe`. The app contains no telemetry and
 5. Click **Build EPUB** or **Save TXT** and pick a destination.
 
 <div align="center">
-<img src="screenshots/about-small.png" width="46%" alt="About dialog" />
+<img src="screenshots/gui-options.png" width="49%" alt="Advanced options" />
+<img src="screenshots/about-dialog.png" width="49%" alt="About dialog" />
 </div>
 
 ### Advanced options
@@ -287,7 +288,7 @@ MIT — see [LICENSE](LICENSE). Novel Hunter is an independent project, not affi
 
 <div align="center">
 
-**Made with Rust 🦀**
+**Made with Rust**
 
 [Telegram](https://t.me/Dowge) · [Issues](https://github.com/PearioTv/NovelHunter/issues) · [Releases](https://github.com/PearioTv/NovelHunter/releases)
 

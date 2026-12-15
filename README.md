@@ -9,13 +9,13 @@
 تطبيق سطح مكتب عربي الواجهة، مكتوب من الصفر بلغة **Rust**، بلا متصفح خارجي، بلا Node، وبلا أي سكربت غريب.
 محرّك HTML/CSS خاص، جامع صور، ومولّد EPUB مكتوب يدويًا — كل ذلك داخل ملف تنفيذي واحد صغير.
 
-[![أحدث إصدار](https://img.shields.io/github/v/release/PearioTv/NovelHunter?style=for-the-badge&label=%D8%A3%D8%AD%D8%AF%D8%AB%20%D8%A5%D8%B5%D8%AF%D8%A7%D8%B1&color=2ea44f)](https://github.com/PearioTv/NovelHunter/releases/latest)
-[![الرخصة](https://img.shields.io/github/license/PearioTv/NovelHunter?style=for-the-badge&label=%D8%A7%D9%84%D8%B1%D8%AE%D8%B5%D8%A9&color=blue)](LICENSE)
-[![المنصّة](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4?style=for-the-badge&logo=windows&logoColor=white)]()
+[![Latest release](https://img.shields.io/github/v/release/PearioTv/NovelHunter?style=for-the-badge&color=2ea44f)](https://github.com/PearioTv/NovelHunter/releases/latest)
+[![License: MIT](https://img.shields.io/github/license/PearioTv/NovelHunter?style=for-the-badge&color=blue)](LICENSE)
+[![Platform](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4?style=for-the-badge&logo=windows&logoColor=white)]()
 [![Rust](https://img.shields.io/badge/Rust-1.90%2B-CE422B?style=for-the-badge&logo=rust&logoColor=white)](https://www.rust-lang.org)
 [![Tauri](https://img.shields.io/badge/Tauri-2-24C8DB?style=for-the-badge&logo=tauri&logoColor=white)](https://tauri.app)
 
-[⬇️ التحميل](#-التحميل) · [✨ المزايا](#-المزايا) · [🖥️ الواجهة](#-الواجهة-الرسومية) · [⌨️ سطر الأوامر](#-سطر-الأوامر) · [🏗️ البنية](#-بنية-المشروع) · [English](README.en.md)
+[العربية](README.md) · [English](README.en.md) · [التحميل](#التحميل) · [المزايا](#المزايا) · [الواجهة](#الواجهة-الرسومية) · [سطر الأوامر](#سطر-الأوامر)
 
 </div>
 
@@ -23,24 +23,24 @@
 
 ---
 
-## ✨ لماذا Novel Hunter؟
+## المزايا
 
-معظم أدوات تحويل الروايات إضافات متصفح هشّة، أو سكربتات Python تحتاج بيئة كاملة. Novel Hunter شيء آخر:
+**لماذا Novel Hunter؟** معظم أدوات تحويل الروايات إضافات متصفح هشّة، أو سكربتات Python تحتاج بيئة كاملة. Novel Hunter شيء آخر:
 
 | | |
 | :-- | :-- |
-| ⚡ **محرك واحد مكتوب بـ Rust** | لا متصفح، لا JavaScript، لا Node. محرّك DOM وCSS ومولّد EPUB مكتوبة يدويًا داخل التطبيق. |
-| 🌍 **14 محلّلًا لمواقع الروايات** | من Royal Road وArchive of Our Own إلى WTR-Lab وMadara — مع محرّك عام يعمل على أي موقع آخر. |
-| 🧠 **ذكاء في الترقيم** | يفهم أن `Chapter 1430 - 630` فصل واحد لا اثنان، ويكمل الترقيم حتى في الفصول بلا رقم. |
-| 🛡️ **تجاوز فحص Cloudflare تلقائيًا** | عبر **محرك WebView2 المدمج في البرنامج نفسه** — نافذة غير مرئية تمامًا، بلا Edge ولا Chrome. |
-| 🧹 **كتاب نظيف دائمًا** | الفصول الفاشلة لا تظهر كنص بديل: تُستبعد، ويُكتب تقرير مفصّل بجانب الكتاب. |
-| 📚 **EPUB 3 قياسي** | مُتحقَّق منه بـ **EPUBCheck 5.2.1**: `0 أخطاء / 0 تحذيرات`. |
+| **محرك واحد مكتوب بـ Rust** | لا متصفح، لا JavaScript، لا Node. محرّك DOM وCSS ومولّد EPUB مكتوبة يدويًا داخل التطبيق. |
+| **14 محلّلًا لمواقع الروايات** | من Royal Road وArchive of Our Own إلى WTR-Lab وMadara — مع محرّك عام يعمل على أي موقع آخر. |
+| **ذكاء في الترقيم** | يفهم أن `Chapter 1430 - 630` فصل واحد لا اثنان، ويكمل الترقيم حتى في الفصول بلا رقم. |
+| **تجاوز فحص Cloudflare تلقائيًا** | عبر **محرك WebView2 المدمج في البرنامج نفسه** — نافذة غير مرئية تمامًا، بلا Edge ولا Chrome. |
+| **كتاب نظيف دائمًا** | الفصول الفاشلة لا تظهر كنص بديل: تُستبعد، ويُكتب تقرير مفصّل بجانب الكتاب. |
+| **EPUB 3 قياسي** | مُتحقَّق منه بـ **EPUBCheck 5.2.1**: `0 أخطاء / 0 تحذيرات`. |
 
 > **الفكرة:** استلهمنا مفهوم إضافة WebToEpub الشهيرة، لكن أعدنا بناءه من الصفر كتطبيق مستقل — لا علاقة رسمية بين المشروعين.
 
 ---
 
-## ⬇️ التحميل
+## التحميل
 
 النسخة الجاهزة من صفحة **Releases**:
 
@@ -60,7 +60,7 @@
 
 ---
 
-## 🖥️ الواجهة الرسومية
+## الواجهة الرسومية
 
 1. الصق **رابط الرواية** أو **رابط الفهرس** في الحقل العلوي.
 2. اضغط **«جلب الفصول»** — يتعرّف البرنامج على الموقع تلقائيًا ويعرض كل الفصول.
@@ -69,7 +69,8 @@
 5. اضغط **«إنشاء EPUB»** أو **«حفظ TXT»** واختر مكان الحفظ.
 
 <div align="center">
-<img src="screenshots/about-small.png" width="46%" alt="نافذة حول البرنامج" />
+<img src="screenshots/gui-options.png" width="49%" alt="الخيارات المتقدمة" />
+<img src="screenshots/about-dialog.png" width="49%" alt="نافذة حول البرنامج" />
 </div>
 
 ### خيارات متقدمة
@@ -107,9 +108,11 @@
 - زر **«حول»** يعرض وصفًا مختصرًا ورقم الإصدار ووسائل التواصل.
 - تبويب **«التبرّع والدعم»** يعرض معرّف Binance: **874790493** مع زر نسخ. التبرّع اختياري تمامًا.
 
+<img src="screenshots/about-donate.png" width="60%" alt="تبويب التبرّع والدعم" />
+
 ---
 
-## 🛡️ محرك WebView2 المدمج
+## محرك WebView2 المدمج
 
 المواقع المحمية بـ Cloudflare لا تسمح لأي عميل HTTP عادي بتنفيذ سكربت التحدي. الحل في Novel Hunter **داخل التطبيق نفسه**:
 
@@ -128,7 +131,7 @@
 
 ---
 
-## 🧩 المحللات المدعومة
+## المحللات المدعومة
 
 | المعرّف | المواقع |
 | :-- | :-- |
@@ -198,7 +201,7 @@ NovelHunter-cli.exe --cookies cookies.json --unlock all -o book.epub "https://wt
 
 ---
 
-## ⌨️ سطر الأوامر
+## سطر الأوامر
 
 ```bash
 # عرض الفصول فقط دون تنزيل
@@ -248,7 +251,7 @@ NovelHunter-cli.exe --list-parsers
 
 ---
 
-## 🏗️ بنية المشروع
+## بنية المشروع
 
 ```mermaid
 flowchart LR
@@ -293,7 +296,7 @@ NovelHunter/
 
 ---
 
-## 🔧 البناء من المصدر
+## البناء من المصدر
 
 المتطلبات: **Rust 1.90+** (تم البناء بـ 1.100.1) على Windows، ومحرك WebView2.
 
@@ -322,7 +325,7 @@ cargo test
 
 ---
 
-## ❓ استكشاف الأخطاء
+## استكشاف الأخطاء
 
 | المشكلة | السبب والحل |
 | :-- | :-- |
@@ -342,7 +345,7 @@ cargo test
 
 ---
 
-## 🤝 المساهمة
+## المساهمة
 
 المشروع مفتوح المصدر ويرحّب بالمساهمات:
 
@@ -352,7 +355,7 @@ cargo test
 
 ---
 
-## 📄 الترخيص وإخلاء المسؤولية
+## الترخيص وإخلاء المسؤولية
 
 هذا المشروع مكتوب من الصفر بلغة Rust ومرخّص بموجب **رخصة MIT**. وهو غير مرتبط رسميًا بمشروع WebToEpub الأصلي.
 
@@ -360,7 +363,7 @@ cargo test
 
 <div align="center">
 
-**صُنع بعناية بـ Rust 🦀**
+**صُنع بعناية بـ Rust**
 
 [تيليجرام](https://t.me/Dowge) · [Issues](https://github.com/PearioTv/NovelHunter/issues) · [Releases](https://github.com/PearioTv/NovelHunter/releases)
 

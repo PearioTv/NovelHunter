@@ -207,6 +207,10 @@ function renderChapters() {
     title.className = "chapter-title";
     title.textContent = chapter.title;
     title.title = chapter.title;
+    // English chapter titles inside an RTL page: let the browser pick the
+    // direction from the first strong character, so "Part 1!" keeps its
+    // punctuation on the right side.
+    title.dir = "auto";
 
     row.append(checkbox, number, title);
     fragment.appendChild(row);
