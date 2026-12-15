@@ -63,9 +63,9 @@ No installer: unzip and run `NovelHunter.exe`. The app contains no telemetry and
 
 ## 🖥️ GUI workflow
 
-1. Paste a **novel URL** or **table-of-contents URL**.
-2. Click **Fetch chapters** — the site is detected automatically.
-3. Edit **title / author / language**, search, or deselect chapters you don't need.
+1. Paste a **novel URL** or **table-of-contents URL** into the **Source** tab on the right.
+2. Click **Fetch chapters** - the site is detected automatically.
+3. Edit **title / author / language** in the **Book** tab, search, or deselect chapters you don't need.
 4. Use **Select range** for something like chapters 77–100 in one go.
 5. Click **Build EPUB** or **Save TXT** and pick a destination.
 
