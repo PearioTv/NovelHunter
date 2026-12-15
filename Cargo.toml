@@ -1,6 +1,6 @@
 [package]
 name = "webtoepub"
-version = "1.0.29"
+version = "1.0.33"
 edition = "2024"
 description = "Novel Hunter — native Rust web novel to EPUB converter"
 license = "MIT"
@@ -33,6 +33,9 @@ time = { version = "0.3", features = ["formatting"] }
 url = "2"
 uuid = { version = "1", features = ["v4"] }
 zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging"] }
 
 [profile.release]
 lto = "thin"

@@ -13,6 +13,7 @@ const state = {
   filter: "",
   busy: false,
   lastPath: null,
+  lastReport: null,
   wtrLoginPoll: null,
 };
 
@@ -28,6 +29,7 @@ const els = {
   noImages: $("#noImages"),
   removeNotes: $("#removeNotes"),
   resumeDownload: $("#resumeDownload"),
+  browserFallback: $("#browserFallback"),
   unlock: $("#unlock"),
   cookiesFile: $("#cookiesFile"),
   browseCookies: $("#browseCookies"),
@@ -75,6 +77,11 @@ const els = {
   resultMeta: $("#resultMeta"),
   openFileBtn: $("#openFileBtn"),
   revealBtn: $("#revealBtn"),
+  missingCard: $("#missingCard"),
+  missingCount: $("#missingCount"),
+  missingList: $("#missingList"),
+  missingReport: $("#missingReport"),
+  openReportBtn: $("#openReportBtn"),
   spinner: $("#loadBtn .spinner"),
   aboutBtn: $("#aboutBtn"),
   aboutOverlay: $("#aboutOverlay"),
@@ -346,6 +353,7 @@ async function loadChapters() {
         cookieHeader: els.cookieHeader.value.trim() || null,
         userAgent: els.userAgent.value.trim() || null,
         turnstileToken: els.turnstileToken.value.trim() || null,
+        browserFallback: els.browserFallback.checked,
       },
     });
 
@@ -388,6 +396,26 @@ async function pickSavePath(defaultName, filterName, extension) {
   }
 }
 
+function renderMissing(result) {
+  const failed = result.failed || [];
+  els.missingCard.classList.toggle("hidden", failed.length === 0);
+  state.lastReport = failed.length ? result.report || null : null;
+  if (failed.length === 0) return;
+  els.missingCount.textContent = failed.length;
+  els.missingList.innerHTML = "";
+  for (const item of failed) {
+    const li = document.createElement("li");
+    const num = document.createElement("b");
+    num.textContent = `#${item.index}`;
+    li.append(num, document.createTextNode(` ${item.title || ""}`));
+    // The reason (challenge, sign-in, locked…) on hover, full text in the report.
+    li.title = item.message || "";
+    els.missingList.append(li);
+  }
+  els.missingReport.textContent = result.report ? `التقرير: ${result.report}` : "";
+  els.missingReport.title = result.report || "";
+}
+
 async function buildBook(format = "epub") {
   if (state.busy) return;
   const isTxt = format === "txt";
@@ -416,6 +444,7 @@ async function buildBook(format = "epub") {
   if (!output) return;
 
   els.resultCard.classList.add("hidden");
+  els.missingCard.classList.add("hidden");
   els.log.innerHTML = "";
   resetProgress();
   setBusy(
@@ -447,6 +476,7 @@ async function buildBook(format = "epub") {
         cookieHeader: els.cookieHeader.value.trim() || null,
         userAgent: els.userAgent.value.trim() || null,
         turnstileToken: els.turnstileToken.value.trim() || null,
+        browserFallback: els.browserFallback.checked,
         unlock: unlock || null,
       },
     });
@@ -459,11 +489,28 @@ async function buildBook(format = "epub") {
       ? `${result.chapters} فصلاً • ${result.seconds.toFixed(1)} ثانية`
       : `${result.chapters} فصلاً • ${result.images} صورة • ${result.seconds.toFixed(1)} ثانية`;
     els.resultCard.scrollIntoView({ behavior: "smooth", block: "nearest" });
-    setStatus(isTxt ? "تم حفظ ملف TXT بنجاح" : "تم إنشاء الكتاب بنجاح", "ok");
+    renderMissing(result);
+    const missing = (result.failed || []).length;
+    setStatus(
+      missing
+        ? `تم إنشاء الملف، لكن ${missing} فصلًا لم يُنزَّل (التفاصيل في السجل)`
+        : isTxt
+          ? "تم حفظ ملف TXT بنجاح"
+          : "تم إنشاء الكتاب بنجاح",
+      missing ? "warn" : "ok"
+    );
     setProgress(100, "اكتمل");
-    toast(isTxt ? "تم حفظ ملف TXT بنجاح 🎉" : "تم إنشاء ملف EPUB بنجاح 🎉", "success");
+    if (missing) {
+      toast(
+        `اكتمل الملف، لكن ${missing} فصلًا لم يُنزَّل ولم يُدرج فيه — راجع التقرير`,
+        "error"
+      );
+    } else {
+      toast(isTxt ? "تم حفظ ملف TXT بنجاح 🎉" : "تم إنشاء ملف EPUB بنجاح 🎉", "success");
+    }
     appendLog(`${isTxt ? "TXT" : "EPUB"}: ${result.path}`);
   } catch (error) {
+    els.missingCard.classList.add("hidden");
     setStatus(formatError(error), "err");
     toast(formatError(error), "error");
     appendLog(`ERROR: ${formatError(error)}`);
@@ -598,6 +645,7 @@ function saveSettings() {
         noImages: els.noImages.checked,
         removeNotes: els.removeNotes.checked,
         resumeDownload: els.resumeDownload.checked,
+        browserFallback: els.browserFallback.checked,
         unlock: els.unlock.value,
         cookiesFile: els.cookiesFile.value,
         cookiesText: els.cookiesText.value,
@@ -623,6 +671,7 @@ function restoreSettings() {
     els.noImages.checked = Boolean(settings.noImages);
     els.removeNotes.checked = Boolean(settings.removeNotes);
     els.resumeDownload.checked = settings.resumeDownload !== false;
+    els.browserFallback.checked = settings.browserFallback !== false;
     els.unlock.value = settings.unlock || "";
     els.cookiesFile.value = settings.cookiesFile || "";
     els.cookiesText.value = settings.cookiesText || "";
@@ -681,7 +730,7 @@ els.clearBtn.addEventListener("click", clearAll);
 els.url.addEventListener("keydown", (event) => {
   if (event.key === "Enter") loadChapters();
 });
-for (const input of [els.url, els.toc, els.adapter, els.delay, els.noImages, els.removeNotes, els.resumeDownload, els.unlock, els.cookiesFile, els.cookiesText, els.cookieHeader, els.userAgent, els.turnstileToken]) {
+for (const input of [els.url, els.toc, els.adapter, els.delay, els.noImages, els.removeNotes, els.resumeDownload, els.browserFallback, els.unlock, els.cookiesFile, els.cookiesText, els.cookieHeader, els.userAgent, els.turnstileToken]) {
   input.addEventListener("change", saveSettings);
 }
 
@@ -845,6 +894,15 @@ els.revealBtn.addEventListener("click", async () => {
   if (!state.lastPath) return;
   try {
     await invoke("reveal_path", { path: state.lastPath });
+  } catch (error) {
+    toast(formatError(error), "error");
+  }
+});
+
+els.openReportBtn.addEventListener("click", async () => {
+  if (!state.lastReport) return;
+  try {
+    await invoke("open_file", { path: state.lastReport });
   } catch (error) {
     toast(formatError(error), "error");
   }

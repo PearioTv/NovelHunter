@@ -41,6 +41,19 @@ pub struct HttpClient {
     /// One-shot Cloudflare Turnstile token supplied by the user.  Sites that
     /// require a challenge accept it once, then remember the session.
     turnstile_token: Option<String>,
+    /// Allow the WTR-Lab adapter to render challenged chapters in a real
+    /// (headless) browser instead of giving up.
+    browser_fallback: bool,
+    /// Set once the browser fallback has proven necessary for this run, so the
+    /// remaining chapters skip the doomed API request entirely.
+    browser_mode: bool,
+    /// Set after the browser was tried and could not read a chapter.  Launching
+    /// it again for every remaining chapter would add minutes per chapter
+    /// without ever succeeding, so the run stops trying.
+    browser_failed: bool,
+    /// The reason the browser fallback was switched off, shown to every later
+    /// chapter so the user sees one clear cause instead of "it was disabled".
+    browser_failure: Option<String>,
 }
 
 pub struct Fetched {
@@ -80,7 +93,57 @@ impl HttpClient {
             cookie_header_scope: None,
             cookie_jar,
             turnstile_token: None,
+            browser_fallback: true,
+            // Debugging aid: force the browser path from the first chapter, so
+            // the rendering code can be exercised without waiting for a
+            // challenge (set NOVELHUNTER_FORCE_BROWSER=1).
+            browser_mode: std::env::var_os("NOVELHUNTER_FORCE_BROWSER").is_some(),
+            browser_failed: false,
+            browser_failure: None,
         })
+    }
+
+    /// Enable or disable the real-browser fallback (enabled by default).
+    pub fn set_browser_fallback(&mut self, enabled: bool) {
+        self.browser_fallback = enabled;
+    }
+
+    pub fn browser_fallback(&self) -> bool {
+        self.browser_fallback && !self.browser_failed
+    }
+
+    /// Remember that the browser could not read a chapter, so the rest of this
+    /// run does not spend up to two minutes per chapter retrying it.  The
+    /// reason is kept so every later chapter reports the real cause instead of
+    /// a generic "the fallback was switched off".
+    pub fn mark_browser_failed(&mut self, reason: &str) {
+        self.browser_failed = true;
+        if self.browser_failure.is_none() {
+            // One short line, so every later chapter can quote it without
+            // turning its own error into a page of text.
+            let line = reason.lines().next().unwrap_or(reason).trim();
+            let mut short: String = line.chars().take(240).collect();
+            if short.len() < line.len() {
+                short.push('…');
+            }
+            self.browser_failure = Some(short);
+        }
+    }
+
+    /// Why the browser fallback was switched off during this run, if it was.
+    pub fn browser_failure(&self) -> Option<&str> {
+        self.browser_failure.as_deref()
+    }
+
+    /// True once a chapter had to be rendered in the browser.  The WTR-Lab
+    /// adapter then stops asking the API, which would keep answering with the
+    /// same challenge for every chapter.
+    pub fn browser_mode(&self) -> bool {
+        self.browser_mode
+    }
+
+    pub fn set_browser_mode(&mut self) {
+        self.browser_mode = true;
     }
 
     /// Store a Turnstile token that an adapter may consume once.
@@ -116,6 +179,13 @@ impl HttpClient {
         names.sort();
         names.dedup();
         names
+    }
+
+    /// The exact `Cookie:` value the HTTP client would send to `url`.  The
+    /// browser fallback injects it, so the browser sees the same signed-in
+    /// session as the HTTP requests.
+    pub fn cookie_header(&self, url: &str) -> Option<String> {
+        self.cookie_header_for(url)
     }
 
     /// Restrict the raw `Cookie:` header to one host and its subdomains.
@@ -274,6 +344,13 @@ impl HttpClient {
     }
 
     pub fn fetch_html(&mut self, url: &str, referer: Option<&str>) -> Result<Fetched> {
+        match self.fetch_html_http(url, referer) {
+            Ok(fetched) => Ok(fetched),
+            Err(err) => self.fetch_html_in_browser(url, err),
+        }
+    }
+
+    fn fetch_html_http(&mut self, url: &str, referer: Option<&str>) -> Result<Fetched> {
         let response = self.send(url, referer)?;
         if !response.status().is_success() {
             let status = response.status();
@@ -304,9 +381,59 @@ impl HttpClient {
         Ok(Fetched { body, final_url })
     }
 
+    /// Render a page in the installed browser when plain HTTP cannot get it.
+    ///
+    /// Some Cloudflare setups drop or challenge non-browser TLS connections for
+    /// hours at a time.  The same URL loads normally in the real browser the
+    /// downloader already drives, so a connect timeout or a challenge is not a
+    /// dead end: the DOM is fetched through that browser and the run continues.
+    fn fetch_html_in_browser(&mut self, url: &str, cause: anyhow::Error) -> Result<Fetched> {
+        if !self.browser_fallback() {
+            return Err(cause);
+        }
+        let message = format!("{cause:#}");
+        // The server answered with a plain client error: there is no page to
+        // render.
+        if message.contains("HTTP 404") || message.contains("HTTP 410") {
+            return Err(cause);
+        }
+        let cookies = self.cookie_header(url);
+        match crate::browser::render_dom(
+            url,
+            cookies.as_deref(),
+            25_000,
+            90_000,
+            crate::browser::RenderMode::Document,
+        ) {
+            Ok(body) => {
+                // The browser proved to be the only working transport, so stop
+                // wasting time on HTTP for the rest of the run.
+                self.set_browser_mode();
+                let final_url = url::Url::parse(url)
+                    .with_context(|| format!("parsing the page URL {url}"))?;
+                Ok(Fetched { body, final_url })
+            }
+            Err(browser_err) => Err(cause.context(format!(
+                "and the browser fallback could not render it either: {browser_err:#}"
+            ))),
+        }
+    }
+
     pub fn fetch_json(&mut self, url: &str, referer: Option<&str>) -> Result<serde_json::Value> {
         let fetched = self.fetch_html(url, referer)?;
-        serde_json::from_str(&fetched.body).with_context(|| format!("parsing JSON from {url}"))
+        if let Ok(value) = serde_json::from_str::<serde_json::Value>(&fetched.body) {
+            return Ok(value);
+        }
+        // A JSON endpoint rendered in the browser arrives as an HTML document
+        // whose payload sits in a <pre>.
+        if let Some(text) = pre_text(&fetched.body)
+            && let Ok(value) = serde_json::from_str::<serde_json::Value>(&text)
+        {
+            return Ok(value);
+        }
+        Err(anyhow!(
+            "parsing JSON from {url}: the response is not JSON (the browser rendered an HTML page)"
+        ))
     }
 
     /// POST a JSON body and parse the JSON response (some sites only expose
@@ -452,6 +579,26 @@ fn looks_like_challenge(body: &str) -> bool {
 
 /// Parse a Netscape `cookies.txt` file (as exported by browser extensions).
 /// True when the text looks like a browser cookie export (Netscape format).
+/// Extract the text of the first `<pre>` element, undoing the minimal HTML
+/// escaping a browser applies to it.  Used to read a JSON endpoint that was
+/// rendered in the browser instead of fetched.
+fn pre_text(html: &str) -> Option<String> {
+    let lower = html.to_ascii_lowercase();
+    let open = lower.find("<pre")?;
+    let start = lower[open..].find('>')? + open + 1;
+    let end = lower[start..].find("</pre>")? + start;
+    let raw = &html[start..end];
+    Some(
+        raw.replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&quot;", "\"")
+            .replace("&#39;", "'")
+            .replace("&apos;", "'")
+            .replace("&nbsp;", " ")
+            .replace("&amp;", "&"),
+    )
+}
+
 pub fn looks_like_netscape(text: &str) -> bool {
     text.lines().any(|line| {
         let line = line.trim_start_matches("#HttpOnly_");
@@ -687,8 +834,23 @@ pub fn normalize_cookie_header(text: &str) -> Option<String> {
     }
 }
 
-fn parse_raw_cookie_header(text: &str) -> Vec<CookieEntry> {
-    let Some(header) = normalize_cookie_header(text) else {
+/// Turn any supported cookie export (raw header, Netscape file, or JSON) into a
+/// single `Cookie:` header value the browser can be seeded with.
+pub fn cookie_header_from_text(text: &str) -> Option<String> {
+    let cookies = parse_cookie_export(text);
+    if !cookies.is_empty() {
+        return Some(
+            cookies
+                .iter()
+                .map(|cookie| format!("{}={}", cookie.name, cookie.value))
+                .collect::<Vec<_>>()
+                .join("; "),
+        );
+    }
+    normalize_cookie_header(text)
+}
+
+fn parse_raw_cookie_header(text: &str) -> Vec<CookieEntry> {    let Some(header) = normalize_cookie_header(text) else {
         return Vec::new();
     };
     header
@@ -976,5 +1138,20 @@ mod tests {
         let html: &[u8] = b"<meta charset=\"windows-1252\"><p>caf\xe9</p>";
         let text = decode_html(html, "text/html");
         assert!(text.contains("caf\u{00e9}"));
+    }
+
+    #[test]
+    fn reads_json_from_a_rendered_pre_element() {
+        // Chromium wraps a JSON document in <pre> and escapes &, < and >.
+        let html = "<html><body><pre>{\"body\":[\"a &amp; b\",\"x &lt;y&gt;\"]}</pre></body></html>";
+        let text = pre_text(html).unwrap();
+        assert_eq!(text, "{\"body\":[\"a & b\",\"x <y>\"]}");
+        let value: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(value["body"][1], "x <y>");
+    }
+
+    #[test]
+    fn missing_pre_element_is_not_an_error() {
+        assert!(pre_text("<html><body>plain</body></html>").is_none());
     }
 }

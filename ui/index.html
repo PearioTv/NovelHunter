@@ -56,6 +56,7 @@
           <label class="check"><input type="checkbox" id="noImages" /> تجاهل الصور</label>
           <label class="check"><input type="checkbox" id="removeNotes" /> حذف ملاحظات المؤلف</label>
           <label class="check"><input type="checkbox" id="resumeDownload" checked /> استئناف التنزيل (حفظ الفصول المنزّلة)</label>
+          <label class="check"><input type="checkbox" id="browserFallback" checked /> حل فحص Cloudflare تلقائيًا داخل محرك WebView2 المدمج (بدون نافذة أو تدخل)</label>
 
           <div class="field" style="margin-top: 14px">
             <label class="label" for="unlock">فتح الفصول المقفلة في WTR-Lab (يستهلك تذاكر)</label>
@@ -113,19 +114,18 @@
               <button class="btn ghost sm" id="captureWtrCookies" type="button">التقاط الكوكيز الآن</button>
             </div>
             <p class="hint">
-              تفتح نافذة حقيقية لموقع WTR-Lab داخل البرنامج. سجّل الدخول وأكمل أي تحدي يظهر،
-              وسيلتقط البرنامج الكوكيز تلقائيًا (بما فيها كوكي الجلسة و<code dir="ltr">cf_clearance</code>)
-              ويضعها في الحقل أعلاه. هذه الطريقة تستخدم المتصفح الحقيقي والجلسة الحقيقية،
-              ولا تحاول كسر التحدي.
+              تفتح نافذة حقيقية لموقع WTR-Lab داخل البرنامج لتسجيل الدخول مرة واحدة فقط.
+              سيلتقط البرنامج الكوكيز تلقائيًا (بما فيها كوكي الجلسة و<code dir="ltr">cf_clearance</code>)
+              ويضعها في الحقل أعلاه. بعدها لا تحتاج هذه النافذة: التنزيل يعمل في نافذة مخفية
+              خارج الشاشة ويحل فحص الأمان بنفسه.
             </p>
           </div>
           <div class="field">
             <label class="label" for="turnstileToken">رمز Turnstile (اختياري)</label>            <input id="turnstileToken" dir="ltr" type="text" placeholder="0.xxxxx..." spellcheck="false" />
             <p class="hint">
-              يطلبه موقع WTR-Lab عندما يشتبه في نشاط قراءة غير معتاد. لا يمكن حل تحدي
-              Cloudflare تلقائيًا دون متصفح حقيقي، لذلك استخدم زر «فتح نافذة تسجيل الدخول»
-              أعلاه: سجّل الدخول وأكمل التحدي مرة واحدة، وسيحتفظ الموقع بالتحقق للجلسة.
-              إن استمر الفشل بعدها فأعد فتح النافذة والتقاط الكوكيز. الرمز المتقدم يُلتقط من طلب
+              لا تحتاجه عادةً: البرنامج يحل التحدي تلقائيًا داخل محرك WebView2 المدمج خارج الشاشة
+              (نافذة حقيقية بكامل بصمتها، بنقرة آلية على أداة Turnstile). هذا الحقل للحل اليدوي
+              المتقدم فقط؛ الرمز يُلتقط من طلب
               <code dir="ltr">POST /api/reader/get</code> أو
               <code dir="ltr">/api/turnstile/verify</code> قبل إرساله (أوقف الطلب مؤقتًا
               في Network) ويُستخدم مرة واحدة فقط.
@@ -248,6 +248,18 @@
           <div class="result-actions">
             <button class="btn primary" id="openFileBtn">فتح الملف</button>
             <button class="btn ghost" id="revealBtn">عرض المجلد</button>
+          </div>
+        </div>
+
+        <div class="result-card warn hidden" id="missingCard">
+          <div class="result-icon">⚠️</div>
+          <div class="result-body">
+            <h3><span id="missingCount">0</span> فصل لم يُنزَّل ولم يُدرج في الملف</h3>
+            <ul class="missing-list" id="missingList"></ul>
+            <p class="result-meta" id="missingReport" dir="ltr"></p>
+          </div>
+          <div class="result-actions">
+            <button class="btn ghost" id="openReportBtn">فتح التقرير</button>
           </div>
         </div>
       </section>

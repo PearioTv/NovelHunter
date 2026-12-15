@@ -3603,7 +3603,21 @@ impl Adapter for WtrLabAdapter {
     ) -> Result<Vec<Chapter>> {
         let info = wtr_page_info(doc, url)?;
         let api = format!("https://wtr-lab.com/api/chapters/{}", info.series_id);
-        let json = ctx.http.fetch_json(&api, Some(url.as_str()))?;
+        let json = match ctx.http.fetch_json(&api, Some(url.as_str())) {
+            Ok(json) => json,
+            // A challenged IP can be blocked even on the listing endpoint.
+            // Navigating the browser to the JSON URL renders the same payload,
+            // because the browser session already carries the clearance cookie.
+            Err(err) if ctx.http.browser_fallback() => {
+                (ctx.log)(&format!(
+                    "  WTR-Lab: the chapters API was blocked ({err}); reading it through the browser"
+                ));
+                let json = wtr_api_json_via_browser(ctx.http, &api)?;
+                ctx.http.set_browser_mode();
+                json
+            }
+            Err(err) => return Err(err),
+        };
         let list = json
             .get("chapters")
             .and_then(|value| value.as_array())
@@ -3693,6 +3707,11 @@ impl Adapter for WtrLabAdapter {
             "  WTR-Lab account: {}",
             wtr_account_summary(ctx.http, url.as_str())
         ));
+        if ctx.http.browser_fallback() {
+            (ctx.log)(
+                "  WTR-Lab: if the site blocks its reader API, chapters are rendered silently in the app's embedded WebView2 window (the security check is solved automatically)",
+            );
+        }
         Ok(dedupe_chapters(chapters))
     }
 
@@ -3708,6 +3727,25 @@ impl Adapter for WtrLabAdapter {
         }
         let chapter_no = wtr_chapter_number(url)
             .ok_or_else(|| anyhow!("the WTR-Lab chapter URL has no chapter number: {url}"))?;
+        // Once the browser had to be used for one chapter it is used for the
+        // rest of the run: the API keeps answering the same Turnstile request.
+        if http.browser_mode() {
+            return match wtr_browser_or_error(
+                http,
+                &info,
+                chapter_no,
+                "rendering the WTR-Lab chapter in the browser",
+            )? {
+                Some(html) => Ok(Some(html)),
+                // `browser_mode` is only set after a successful render, so a
+                // `None` here means the fallback failed and was switched off.
+                None => Err(anyhow!(
+                    "WTR-Lab: the browser fallback was switched off earlier in this run after it failed ({}). Fix that cause, then start the download again; already-downloaded chapters come from the cache.",
+                    http.browser_failure()
+                        .unwrap_or("the cause is in the run log and in the .failed.txt report")
+                )),
+            };
+        }
         let chapter_id = wtr_chapter_id_from_url(url);
         let raw_id = info
             .series_id
@@ -3742,6 +3780,14 @@ impl Adapter for WtrLabAdapter {
                 Err(err) => {
                     let text = format!("{err:#}");
                     if text.contains("HTTP 401") || text.contains("HTTP 403") {
+                        if let Some(html) = wtr_browser_or_error(
+                            http,
+                            &info,
+                            chapter_no,
+                            "the reader request was refused and the browser fallback also failed",
+                        )? {
+                            return Ok(Some(html));
+                        }
                         return Err(anyhow!(
                             "WTR-Lab: the reader request was refused ({text}). Sign in at wtr-lab.com, export the wtr-lab.com cookies (the Better Auth session cookie is usually named `better-auth.session_token` or `__Secure-better-auth.session_token`), then pass the export with --cookies/--cookies-text (or the cookies field in the app) together with the same browser User-Agent"
                         ));
@@ -3782,14 +3828,40 @@ impl Adapter for WtrLabAdapter {
                                 .or_else(|| verified.get("message"))
                                 .and_then(|value| value.as_str())
                                 .unwrap_or("the token was rejected");
+                            if let Some(html) = wtr_browser_or_error(
+                                http,
+                                &info,
+                                chapter_no,
+                                "the Turnstile token was rejected and the browser fallback also failed",
+                            )? {
+                                return Ok(Some(html));
+                            }
                             return Err(anyhow!(
                                 "WTR-Lab: the Turnstile token was rejected ({message}). Solve the challenge in your browser and copy a fresh `turnstileToken` from the POST /api/reader/get request"
                             ));
                         }
                         Err(err) => {
+                            if let Some(html) = wtr_browser_or_error(
+                                http,
+                                &info,
+                                chapter_no,
+                                "verifying the Turnstile token failed and the browser fallback also failed",
+                            )? {
+                                return Ok(Some(html));
+                            }
                             return Err(err.context("verifying the WTR-Lab Turnstile token"));
                         }
                     }
+                }
+                // A real browser executes the Turnstile script itself, which is
+                // the only way past an interactive challenge.
+                if let Some(html) = wtr_browser_or_error(
+                    http,
+                    &info,
+                    chapter_no,
+                    "the site asked for a Cloudflare Turnstile challenge and the browser fallback also failed",
+                )? {
+                    return Ok(Some(html));
                 }
                 let return_to: String =
                     url::form_urlencoded::byte_serialize(url.as_str().as_bytes()).collect();
@@ -3809,6 +3881,14 @@ impl Adapter for WtrLabAdapter {
                 let code_number = response.get("code").and_then(|value| value.as_i64());
                 let code_text = response.get("code").and_then(|value| value.as_str());
                 if code_number == Some(1401) {
+                    if let Some(html) = wtr_browser_or_error(
+                        http,
+                        &info,
+                        chapter_no,
+                        "the reader requires a signed-in session and the browser fallback could not read the chapter",
+                    )? {
+                        return Ok(Some(html));
+                    }
                     return Err(anyhow::Error::new(ChapterAbort(format!(
                         "WTR-Lab: {message}. Sign in at wtr-lab.com, export the wtr-lab.com cookies (the Better Auth session cookie is usually named `better-auth.session_token` or `__Secure-better-auth.session_token`), then pass the export with --cookies/--cookies-text (or the cookies field in the app) together with the same browser User-Agent. Use the in-app «فتح نافذة تسجيل الدخول» button to sign in and capture the cookies automatically."
                     ))));
@@ -4341,6 +4421,194 @@ fn wtr_content_html(data: &serde_json::Value) -> String {
     html
 }
 
+/// Fetch a WTR-Lab JSON endpoint by navigating the installed browser to it.
+/// Chromium pretty-prints JSON documents inside a `<pre>` element, and the
+/// browser profile's cookies (including `cf_clearance`) travel with it.
+fn wtr_api_json_via_browser(http: &HttpClient, api: &str) -> Result<serde_json::Value> {
+    let rendered = crate::browser::render_dom(
+        api,
+        http.cookie_header(api).as_deref(),
+        20_000,
+        60_000,
+        crate::browser::RenderMode::Chapter,
+    )
+    .context("reading the WTR-Lab chapters API through the browser")?;
+    let doc = Document::parse(&rendered, url::Url::parse(api).ok());
+    let payload = doc
+        .select_first("pre")
+        .map(|node| dom::text_content(&node))
+        .unwrap_or_else(|| rendered.clone());
+    let trimmed = payload.trim();
+    let slice = if trimmed.starts_with('{') {
+        trimmed
+    } else {
+        match (trimmed.find('{'), trimmed.rfind('}')) {
+            (Some(start), Some(end)) if start < end => &trimmed[start..=end],
+            _ => trimmed,
+        }
+    };
+    serde_json::from_str(slice).context(
+        "the browser did not return the WTR-Lab chapters JSON; sign in and complete the Cloudflare challenge in the WTR-Lab browser window, then close the window and retry",
+    )
+}
+
+/// Try the real-browser fallback for one chapter.
+///
+/// Returns:
+/// * `Ok(Some(html))` — the browser rendered the chapter; the HTTP client now
+///   stays in browser mode for the rest of the run.
+/// * `Ok(None)` — the fallback is disabled, so the caller keeps its own error.
+/// * `Err(..)` — the fallback was enabled but failed; the error already carries
+///   the reason and is safe to show to the user.
+fn wtr_browser_or_error(
+    http: &mut HttpClient,
+    info: &WtrPageInfo,
+    chapter_no: i64,
+    context: &str,
+) -> Result<Option<String>> {
+    if !http.browser_fallback() {
+        return Ok(None);
+    }
+    match wtr_browser_chapter(http, info, chapter_no) {
+        Ok(html) => {
+            http.set_browser_mode();
+            Ok(Some(html))
+        }
+        Err(err) => {
+            let message = format!("{err:#}");
+            // A locked chapter is not a broken browser: opening it needs the
+            // site's tickets.  Treat it like any other locked chapter so the
+            // fallback stays available for the rest of the run.
+            if message.contains("locked behind the site's ticket system") {
+                return Err(anyhow::Error::new(ChapterSkip(
+                    "locked behind the site's ticket system".to_string(),
+                )));
+            }
+            http.mark_browser_failed(&message);
+            // The advice has to match the actual failure: a rejected session is
+            // fixed by fresh cookies, not by waiting for a puzzle to clear.
+            let hint = if message.contains("sign-in") || message.contains("not signed in") {
+                "الكوكيز رُفضت أو انتهت صلاحيتها: أعد تسجيل الدخول من زر «فتح نافذة تسجيل الدخول» في الواجهة (أو ألصق كوكيز جديدة) ثم أعد التنزيل."
+            } else if message.contains("locked") {
+                "الفصل مقفل بنظام التذاكر: افتحه على الموقع أو استخدم خيار الفتح."
+            } else if message.contains("security check") || message.contains("Turnstile") {
+                "الموقع رفض إتمام فحص الأمان. أعد المحاولة بعد قليل؛ إن تكرر فالأرجح أن الموقع طلب أحجية صور أو حجب عنوان IP مؤقتًا."
+            } else {
+                "أعد المحاولة بعد قليل؛ إن تكرر فافتح التقرير لمعرفة السبب الدقيق."
+            };
+            Err(anyhow!("{context}: {err:#}. {hint}"))
+        }
+    }
+}
+
+/// Render one chapter page in the installed Edge/Chrome and read its DOM.
+/// The virtual-time budget is raised once: a cold profile has to run the whole
+/// Turnstile script before the reader can show the text.
+fn wtr_browser_chapter(http: &HttpClient, info: &WtrPageInfo, chapter_no: i64) -> Result<String> {
+    let page = if info.slug.is_empty() {
+        format!(
+            "https://wtr-lab.com/{}/novel/{}/chapter-{}",
+            info.language, info.series_id, chapter_no
+        )
+    } else {
+        format!(
+            "https://wtr-lab.com/{}/novel/{}/{}/chapter-{}",
+            info.language, info.series_id, info.slug, chapter_no
+        )
+    };
+    let mut last_error: Option<anyhow::Error> = None;
+    for budget in [25_000u64, 45_000u64] {
+        let cookies = http.cookie_header(&page);
+        match crate::browser::render_dom(
+            &page,
+            cookies.as_deref(),
+            budget,
+            90_000,
+            crate::browser::RenderMode::Chapter,
+        ) {
+            Ok(dom) => match wtr_rendered_html(&dom, &page) {
+                Ok(html) => return Ok(html),
+                Err(err) => last_error = Some(err),
+            },
+            Err(err) => last_error = Some(err),
+        }
+    }
+    Err(last_error
+        .unwrap_or_else(|| anyhow!("WTR-Lab: the browser did not return the chapter at {page}")))
+}
+
+/// Turn a rendered WTR-Lab chapter page into the paragraph HTML the pipeline
+/// expects.  The reader prints one paragraph per `.wtr-line` element (with the
+/// glossary terms already substituted by the site's own JavaScript).
+fn wtr_rendered_html(html: &str, page: &str) -> Result<String> {
+    let doc = Document::parse(html, url::Url::parse(page).ok());
+    let body = doc
+        .select_first(".chapter-body")
+        .ok_or_else(|| anyhow!("WTR-Lab: the rendered page has no chapter body"))?;
+    let mut output = String::new();
+    let mut skipped_heading = false;
+    for line in doc.select_all_in(&body, ".wtr-line") {
+        let text = dom::text_content(&line);
+        let text = text.trim();
+        // The first line is the chapter heading the EPUB already carries; the
+        // site marks it with data-line="0" and wraps it in <b>.
+        let is_heading = dom::attr(&line, "data-line").as_deref() == Some("0")
+            && doc.select_first_in(&line, "b").is_some();
+        if is_heading && !skipped_heading {
+            skipped_heading = true;
+            continue;
+        }
+        if text.is_empty() {
+            continue;
+        }
+        output.push_str(&format!("<p>{}</p>", dom::escape_xml_text(text)));
+    }
+    for image in doc.select_all_in(&body, "img") {
+        let src = dom::attr(&image, "src")
+            .or_else(|| dom::attr(&image, "data-src"))
+            .filter(|src| !src.trim().is_empty() && !src.trim_start().starts_with("data:"));
+        if let Some(src) = src {
+            output.push_str(&format!(
+                "<p><img src=\"{}\" alt=\"\"/></p>",
+                dom::escape_xml_attr(&wtr_absolute_url(src.trim()))
+            ));
+        }
+    }
+    if output.trim().is_empty() {
+        // Say what is actually on the page instead of guessing: a rejected
+        // session and a security check need completely different fixes.
+        let text = doc
+            .select_first("body")
+            .map(|body| dom::text_content(&body))
+            .unwrap_or_default()
+            .to_ascii_lowercase();
+        let reason = if text.contains("unusual reading activity")
+            || text.contains("security check")
+            || text.contains("verify you are human")
+        {
+            "the site is still showing its security check (Turnstile) instead of the text"
+        } else if text.contains("not logged in")
+            || text.contains("not signed in")
+            || text.contains("sign in to continue")
+            || text.contains("log in to continue")
+            || text.contains("please sign in")
+            || text.contains("please log in")
+        {
+            "the browser is not signed in: the site shows its sign-in gate instead of the text, so the session cookies were rejected or expired"
+        } else if text.contains("ticket")
+            || text.contains("unlock this chapter")
+            || text.contains("wtr_locked")
+            || text.contains("chapter is locked")
+        {
+            "the chapter is locked behind the site's ticket system"
+        } else {
+            "the page rendered but contained no chapter text"
+        };
+        return Err(anyhow!("WTR-Lab: the rendered chapter was empty ({reason})"));
+    }
+    Ok(output)
+}
+
 // ---------------------------------------------------------------------------
 // Generic WordPress
 // ---------------------------------------------------------------------------
@@ -4807,6 +5075,39 @@ mod tests {
         );
         assert!(html.contains("Next line."), "html: {html}");
         assert!(!html.contains("※"), "placeholders must be replaced: {html}");
+    }
+
+    #[test]
+    fn wtr_lab_reads_the_rendered_browser_page() {
+        // The headless browser returns the site's own rendered DOM: one
+        // `.wtr-line` per paragraph, with glossary terms already substituted.
+        let rendered = r#"<!DOCTYPE html><html><body>
+            <div class="chapter-body menu-target" data-chapter-id="65472">
+                <div data-line="0" class="wtr-line"><b>Chapter 1: The Sweeping Servant Boy</b></div>
+                <div data-line="1" class="wtr-line">At dawn, Yang Kai woke up.</div>
+                <div data-line="2" class="wtr-line"></div>
+                <div data-line="3" class="wtr-line">He picked up the broom.</div>
+                <div data-line="4" class="wtr-line"><img src="https://img.example/a.jpg"/></div>
+            </div>
+        </body></html>"#;
+        let html = wtr_rendered_html(rendered, "https://wtr-lab.com/en/novel/33/x/chapter-1")
+            .unwrap();
+        assert!(html.contains("At dawn, Yang Kai woke up."), "html: {html}");
+        assert!(html.contains("He picked up the broom."), "html: {html}");
+        assert!(
+            !html.contains("Sweeping Servant Boy"),
+            "the chapter heading is added by the EPUB builder, not twice: {html}"
+        );
+        assert!(
+            html.contains("<img src=\"https://img.example/a.jpg\""),
+            "html: {html}"
+        );
+
+        // A page that never revealed its text (challenge / signed-out) must be
+        // reported instead of producing an empty chapter.
+        let gate = r#"<html><body><div class="chapter-body"></div></body></html>"#;
+        assert!(wtr_rendered_html(gate, "https://wtr-lab.com/en/novel/1/x/chapter-2").is_err());
+        assert!(wtr_rendered_html("<html></html>", "https://wtr-lab.com/").is_err());
     }
 
     #[test]

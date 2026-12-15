@@ -34,6 +34,8 @@ struct LoadRequest {
     cookie_header: Option<String>,
     user_agent: Option<String>,
     turnstile_token: Option<String>,
+    /// Render challenged pages in the app's embedded WebView2 engine.
+    browser_fallback: Option<bool>,
 }
 
 #[derive(Debug, Serialize)]
@@ -72,6 +74,8 @@ struct BuildRequest {
     cookie_header: Option<String>,
     user_agent: Option<String>,
     turnstile_token: Option<String>,
+    /// Render challenged pages in the app's embedded WebView2 engine.
+    browser_fallback: Option<bool>,
     /// WTR-Lab: "all" or a chapter count; spends the account's tickets.
     unlock: Option<String>,
 }
@@ -84,6 +88,19 @@ struct BuildResult {
     images: usize,
     seconds: f64,
     title: String,
+    /// Chapters that were left out of the book because they failed.
+    failed: Vec<FailedChapterDto>,
+    /// Text file listing them, when there are any.
+    report: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct FailedChapterDto {
+    index: usize,
+    title: String,
+    url: String,
+    message: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -117,6 +134,7 @@ async fn load_chapters(app: AppHandle, req: LoadRequest) -> Result<LoadResult, S
             cookie_header: req.cookie_header,
             user_agent: req.user_agent,
             turnstile_token: req.turnstile_token,
+            browser_fallback: req.browser_fallback.unwrap_or(true),
             ..Default::default()
         };
         let mut on_progress = |event: Progress| {
@@ -187,6 +205,7 @@ async fn build_epub(app: AppHandle, req: BuildRequest) -> Result<BuildResult, St
             cookie_header: req.cookie_header,
             user_agent: req.user_agent,
             turnstile_token: req.turnstile_token,
+            browser_fallback: req.browser_fallback.unwrap_or(true),
             unlock: req.unlock.and_then(|value| {
                 let value = value.trim().to_string();
                 if value.is_empty() || value.eq_ignore_ascii_case("none") {
@@ -215,6 +234,21 @@ async fn build_epub(app: AppHandle, req: BuildRequest) -> Result<BuildResult, St
             images: summary.images,
             seconds: summary.elapsed_ms as f64 / 1000.0,
             title: summary.title,
+            failed: summary
+                .failed
+                .iter()
+                .chain(summary.skipped.iter())
+                .map(|failure| FailedChapterDto {
+                    index: failure.index,
+                    title: failure.title.clone(),
+                    url: failure.url.clone(),
+                    message: failure.message.clone(),
+                })
+                .collect(),
+            report: summary
+                .report
+                .as_ref()
+                .map(|path| path.display().to_string()),
         })
     });
     handle.await.map_err(|err| err.to_string())?
@@ -254,6 +288,8 @@ fn progress_payload(event: &Progress) -> Option<serde_json::Value> {
             "chapters": summary.chapters,
             "images": summary.images,
             "seconds": summary.elapsed_ms as f64 / 1000.0,
+            "failed": summary.failed.len(),
+            "report": summary.report.as_ref().map(|path| path.display().to_string()),
         })),
         Progress::Loaded { .. } => None,
     }
@@ -411,8 +447,17 @@ fn output_format_from_str(value: &str) -> OutputFormat {
 }
 
 fn main() {
-    tauri::Builder::default()
+    let result = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        // The downloader renders inside the app's own WebView2: a second,
+        // off-screen WebView2 window driven over DevTools.  No Edge or Chrome
+        // window is ever started.
+        .setup(|app| {
+            if let Err(err) = webtoepub::embedded::start_renderer(app.handle(), "embedded-session") {
+                eprintln!("embedded renderer: {err}");
+            }
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             list_adapters,
             load_chapters,
@@ -423,8 +468,11 @@ fn main() {
             open_wtr_login,
             capture_wtr_cookies
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running Novel Hunter");
+        .run(tauri::generate_context!());
+    // The embedded renderer belongs to the app window and closes with it; this
+    // only detaches the DevTools session.
+    webtoepub::browser::shutdown();
+    result.expect("error while running Novel Hunter");
 }
 
 #[cfg(test)]

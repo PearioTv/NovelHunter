@@ -73,6 +73,10 @@ pub struct Config {
     /// One-shot Cloudflare Turnstile token (WTR-Lab asks for it when it flags
     /// the IP for unusual reading activity).
     pub turnstile_token: Option<String>,
+    /// Render a challenged chapter in the app's embedded WebView2 engine and
+    /// read the rendered DOM.  This is the only way past a Cloudflare Turnstile
+    /// that a plain HTTP client cannot execute.
+    pub browser_fallback: bool,
     /// WTR-Lab: unlock paywalled chapters with the account's own tickets
     /// before downloading.  `all` or a chapter count such as `10`/`25`/`50`/`100`.
     /// This spends real tickets, so it is opt-in.
@@ -110,6 +114,7 @@ impl Default for Config {
             cache_dir: None,
             user_agent: None,
             turnstile_token: None,
+            browser_fallback: true,
             unlock: None,
             format: OutputFormat::Epub,
         }
@@ -125,6 +130,24 @@ pub struct Summary {
     pub images: usize,
     pub path: Option<PathBuf>,
     pub elapsed_ms: u128,
+    /// Chapters that could not be downloaded.  They are left out of the book
+    /// (a placeholder must never look like real text) and listed in `report`.
+    pub failed: Vec<FailedChapter>,
+    /// Chapters that were left out on purpose: locked behind the site's
+    /// tickets, or skipped by the site itself.
+    pub skipped: Vec<FailedChapter>,
+    /// Text file next to the book that lists every failed chapter, if any.
+    pub report: Option<PathBuf>,
+}
+
+/// One chapter that could not be downloaded, kept for the run report so the
+/// user can see exactly what is missing instead of a placeholder in the book.
+#[derive(Debug, Clone)]
+pub struct FailedChapter {
+    pub index: usize,
+    pub title: String,
+    pub url: String,
+    pub message: String,
 }
 
 #[derive(Debug, Clone)]
@@ -250,6 +273,7 @@ pub fn run(config: &Config, progress: ProgressFn) -> Result<Summary> {
         cookie_header,
     )?;
     client.set_turnstile_token(config.turnstile_token.clone());
+    client.set_browser_fallback(config.browser_fallback);
     if !client.cookie_names().is_empty() {
         progress(Progress::Log(format!(
             "Cookie names sent to the story host: {}",
@@ -495,6 +519,9 @@ pub fn run(config: &Config, progress: ProgressFn) -> Result<Summary> {
             images: 0,
             path: None,
             elapsed_ms: started.elapsed().as_millis(),
+            failed: Vec::new(),
+            skipped: Vec::new(),
+            report: None,
         };
         progress(Progress::Finished(summary.clone()));
         return Ok(summary);
@@ -559,6 +586,8 @@ pub fn run(config: &Config, progress: ProgressFn) -> Result<Summary> {
     }
 
     let mut epub_chapters: Vec<EpubChapter> = Vec::new();
+    let mut failures: Vec<FailedChapter> = Vec::new();
+    let mut skipped_chapters: Vec<FailedChapter> = Vec::new();
     let total = chapter_infos.len();
     let mut failed = 0usize;
     let mut skipped = 0usize;
@@ -615,6 +644,12 @@ pub fn run(config: &Config, progress: ProgressFn) -> Result<Summary> {
                         ok: false,
                         message,
                     });
+                    skipped_chapters.push(FailedChapter {
+                        index: index + 1,
+                        title: chapter.title.clone(),
+                        url: chapter.url.clone(),
+                        message: skip.to_string(),
+                    });
                     continue;
                 }
                 // A site-wide block (challenge, quota) makes the rest of the
@@ -638,17 +673,15 @@ pub fn run(config: &Config, progress: ProgressFn) -> Result<Summary> {
                     "Chapter {} failed: {err}",
                     index + 1
                 )));
-                let body = format!(
-                    "<h1>{}</h1><p>This chapter could not be downloaded.</p><p>{}</p>",
-                    dom::escape_xml_text(&chapter.title),
-                    dom::escape_xml_text(&err.to_string())
-                );
-                epub_chapters.push(EpubChapter {
-                    id: format!("chapter_{:04}", index + 1),
-                    href: format!("Text/chapter_{:04}.xhtml", index + 1),
+                // Nothing is written into the book for this chapter: a
+                // "could not be downloaded" paragraph inside the EPUB reads
+                // like story text and hides the gap.  The chapter stays out of
+                // the book and is listed in the run report instead.
+                failures.push(FailedChapter {
+                    index: index + 1,
                     title: chapter.title.clone(),
-                    source_url: chapter.url.clone(),
-                    body,
+                    url: chapter.url.clone(),
+                    message: err.to_string(),
                 });
             }
         }
@@ -671,11 +704,6 @@ pub fn run(config: &Config, progress: ProgressFn) -> Result<Summary> {
             "{skipped} of {total} chapter(s) were skipped (locked)"
         )));
     }
-    if failed > 0 {
-        progress(Progress::Log(format!(
-            "{failed} of {total} chapter(s) could not be downloaded; they are placeholders in the book"
-        )));
-    }
 
     let default_extension = if is_txt { "txt" } else { "epub" };
     let output = config.output.clone().unwrap_or_else(|| {
@@ -686,6 +714,37 @@ pub fn run(config: &Config, progress: ProgressFn) -> Result<Summary> {
         ))
     });
 
+    // Every failed or skipped chapter is listed in a text file beside the book,
+    // so the book itself contains only real text and the gap is still traceable.
+    let report = if failures.is_empty() && skipped_chapters.is_empty() {
+        None
+    } else {
+        Some(write_failure_report(
+            &output,
+            &book_meta.title,
+            &failures,
+            &skipped_chapters,
+        )?)
+    };
+    if let Some(report) = &report {
+        progress(Progress::Log(format!(
+            "{failed} chapter(s) could not be downloaded and were left OUT of the book: {}",
+            report.display()
+        )));
+        for failure in &failures {
+            progress(Progress::Log(format!(
+                "  missing chapter {}: {}",
+                failure.index, failure.title
+            )));
+        }
+        for skip in &skipped_chapters {
+            progress(Progress::Log(format!(
+                "  skipped chapter {}: {} ({})",
+                skip.index, skip.title, skip.message
+            )));
+        }
+    }
+
     if is_txt {
         progress(Progress::Log(format!("Writing TXT: {}", output.display())));
         write_txt_book(&output, &epub_chapters)?;
@@ -693,10 +752,13 @@ pub fn run(config: &Config, progress: ProgressFn) -> Result<Summary> {
             adapter: adapter.label().to_string(),
             title: book_meta.title,
             author: book_meta.author,
-            chapters: total,
+            chapters: epub_chapters.len(),
             images: 0,
             path: Some(output),
             elapsed_ms: started.elapsed().as_millis(),
+            failed: failures.clone(),
+            skipped: skipped_chapters.clone(),
+            report: report.clone(),
         };
         progress(Progress::Finished(summary.clone()));
         return Ok(summary);
@@ -705,6 +767,7 @@ pub fn run(config: &Config, progress: ProgressFn) -> Result<Summary> {
     let include_info_page = config.include_info_page
         && (!book_meta.description.trim().is_empty() || !book_meta.subjects.is_empty());
 
+    let chapter_count = epub_chapters.len();
     let book = Book {
         meta: book_meta.clone(),
         chapters: epub_chapters,
@@ -720,13 +783,67 @@ pub fn run(config: &Config, progress: ProgressFn) -> Result<Summary> {
         adapter: adapter.label().to_string(),
         title: book_meta.title,
         author: book_meta.author,
-        chapters: total,
+        chapters: chapter_count,
         images: book.images.len(),
         path: Some(output),
         elapsed_ms: started.elapsed().as_millis(),
+        failed: failures,
+        skipped: skipped_chapters,
+        report,
     };
     progress(Progress::Finished(summary.clone()));
     Ok(summary)
+}
+
+/// Write the list of chapters that could not be downloaded next to the book.
+///
+/// The book itself stays clean (real text only), while this file answers "what
+/// is missing and why" without opening the program's console output.
+fn write_failure_report(
+    output: &Path,
+    book_title: &str,
+    failures: &[FailedChapter],
+    skipped: &[FailedChapter],
+) -> Result<PathBuf> {
+    // `Book.epub` → `Book.failed.txt`.
+    let path = output.with_extension("failed.txt");
+    let mut text = String::new();
+    text.push_str("Novel Hunter - الفصول التي لم تُنزَّل\n");
+    text.push_str(&format!("الرواية: {book_title}\n"));
+    text.push_str(&format!("عدد الفصول الناقصة: {}\n", failures.len()));
+    text.push_str(&format!("عدد الفصول المتخطّاة: {}\n", skipped.len()));
+    text.push_str("لم تُدرج هذه الفصول في الملف إطلاقًا (لا نصوص بديلة).\n\n");
+    for failure in failures {
+        text.push_str(&format!(
+            "الفصل {}: {}\n  الرابط: {}\n  السبب: {}\n\n",
+            failure.index,
+            failure.title.trim(),
+            failure.url.trim(),
+            util::collapse_whitespace(&failure.message)
+        ));
+    }
+    if !skipped.is_empty() {
+        text.push_str("--- فصول متخطّاة (مقفلة أو مستثناة من الموقع) ---\n\n");
+        for skip in skipped {
+            text.push_str(&format!(
+                "الفصل {}: {}\n  الرابط: {}\n  السبب: {}\n\n",
+                skip.index,
+                skip.title.trim(),
+                skip.url.trim(),
+                util::collapse_whitespace(&skip.message)
+            ));
+        }
+    }
+    if let Some(parent) = path.parent() {
+        if !parent.as_os_str().is_empty() {
+            std::fs::create_dir_all(parent)
+                .with_context(|| format!("creating {}", parent.display()))?;
+        }
+    }
+    // UTF-8 with BOM so older Windows editors detect the encoding correctly.
+    std::fs::write(&path, format!("\u{FEFF}{}", text.replace('\n', "\r\n")))
+        .with_context(|| format!("writing the failure report to {}", path.display()))?;
+    Ok(path)
 }
 
 /// Plain-text book: the chapters themselves, each under its own real title.
@@ -1224,6 +1341,50 @@ mod tests {
             1,
             "the title must appear once: {text:?}"
         );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn failure_report_lists_the_missing_chapters_beside_the_book() {
+        let dir = std::env::temp_dir().join(format!("webtoepub-report-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let book = dir.join("Book.epub");
+        let failures = vec![
+            FailedChapter {
+                index: 192,
+                title: "Chapter 192: Death of Taotian League elder".into(),
+                url: "https://wtr-lab.com/en/novel/1/x/chapter-192".into(),
+                message: "the rendered chapter was empty".into(),
+            },
+            FailedChapter {
+                index: 193,
+                title: "Chapter 193: Undercurrent".into(),
+                url: "https://wtr-lab.com/en/novel/1/x/chapter-193".into(),
+                message: "the site's security check".into(),
+            },
+        ];
+        let skipped = vec![FailedChapter {
+            index: 200,
+            title: "Chapter 200: Locked".into(),
+            url: "https://wtr-lab.com/en/novel/1/x/chapter-200".into(),
+            message: "locked behind the site's ticket system".into(),
+        }];
+
+        let report = write_failure_report(&book, "Book", &failures, &skipped).unwrap();
+
+        // Beside the book, not inside it.
+        assert_eq!(report, dir.join("Book.failed.txt"));
+        let text = std::fs::read_to_string(&report).unwrap();
+        let text = text.trim_start_matches('\u{FEFF}');
+        assert!(text.contains("عدد الفصول الناقصة: 2"));
+        assert!(text.contains("عدد الفصول المتخطّاة: 1"));
+        assert!(text.contains("الفصل 192: Chapter 192: Death of Taotian League elder"));
+        assert!(text.contains("chapter-193"));
+        assert!(text.contains("the site's security check"));
+        assert!(text.contains("الفصل 200: Chapter 200: Locked"));
+        // A placeholder sentence must never be written into the book itself.
+        assert!(!text.contains("This chapter could not be downloaded"));
         std::fs::remove_dir_all(&dir).ok();
     }
 

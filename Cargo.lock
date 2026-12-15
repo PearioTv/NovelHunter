@@ -4605,7 +4605,7 @@ dependencies = [
 
 [[package]]
 name = "webtoepub"
-version = "1.0.29"
+version = "1.0.33"
 dependencies = [
  "aes-gcm",
  "anyhow",
@@ -4626,6 +4626,7 @@ dependencies = [
  "time",
  "url",
  "uuid",
+ "windows-sys 0.61.2",
  "zip",
 ]
 

@@ -95,6 +95,12 @@ struct Cli {
     #[arg(long = "turnstile-token", value_name = "TOKEN")]
     turnstile_token: Option<String>,
 
+    /// Do not render challenged pages in the app's embedded WebView2 engine
+    /// when a site's anti-bot challenge (WTR-Lab / Cloudflare Turnstile)
+    /// blocks the request.
+    #[arg(long = "no-browser")]
+    no_browser: bool,
+
     /// WTR-Lab: unlock paywalled chapters with your account's tickets before
     /// downloading. Use `all` or a count such as 10/25/50/100. The app prints
     /// the cost and your balance first, and spends nothing if the balance is
@@ -140,14 +146,49 @@ struct Cli {
 }
 
 fn main() {
-    if let Err(err) = run() {
-        eprintln!("error: {err:#}");
-        std::process::exit(1);
+    let cli = Cli::parse();
+    // Listing needs no browser at all.
+    let uses_renderer = !cli.no_browser && !cli.list && !cli.list_parsers;
+    if !uses_renderer {
+        let result = run(cli);
+        // A warm browser window lives outside `run`, so close it before exiting.
+        webtoepub::browser::shutdown();
+        if let Err(err) = result {
+            eprintln!("error: {err:#}");
+            std::process::exit(1);
+        }
+        return;
     }
+
+    // The embedded WebView2 renderer's event loop must live on the main thread
+    // (tao enforces it), so the download runs beside it and ends the process
+    // when it is done.  No external browser is ever started.
+    let (ready_tx, ready_rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        match ready_rx.recv_timeout(std::time::Duration::from_secs(60)) {
+            Ok(Ok(())) => {}
+            Ok(Err(err)) => {
+                eprintln!("error: the embedded WebView2 renderer could not start: {err}");
+                std::process::exit(1);
+            }
+            Err(err) => {
+                eprintln!("error: the embedded WebView2 renderer did not start ({err})");
+                std::process::exit(1);
+            }
+        }
+        let result = run(cli);
+        webtoepub::browser::shutdown();
+        if let Err(err) = result {
+            eprintln!("error: {err:#}");
+            std::process::exit(1);
+        }
+        let _ = std::io::stdout().flush();
+        std::process::exit(0);
+    });
+    webtoepub::host::serve(ready_tx);
 }
 
-fn run() -> Result<()> {
-    let cli = Cli::parse();
+fn run(cli: Cli) -> Result<()> {
 
     if cli.list_parsers {
         println!("{:<16} {}", "ID", "ADAPTER");
@@ -203,6 +244,7 @@ fn run() -> Result<()> {
         cache_dir: cli.cache.clone(),
         user_agent: cli.user_agent.clone(),
         turnstile_token: cli.turnstile_token.clone(),
+        browser_fallback: !cli.no_browser,
         unlock: cli.unlock.clone(),
         format,
     };
@@ -269,6 +311,18 @@ fn run() -> Result<()> {
                         summary.images,
                         summary.elapsed_ms as f64 / 1000.0
                     );
+                    if !summary.failed.is_empty() {
+                        println!(
+                            "{} chapter(s) could not be downloaded and were left out of the book:",
+                            summary.failed.len()
+                        );
+                        for failure in &summary.failed {
+                            println!("  - chapter {}: {}", failure.index, failure.title.trim());
+                        }
+                        if let Some(report) = &summary.report {
+                            println!("Full details: {}", report.display());
+                        }
+                    }
                 }
                 None => {
                     println!(
