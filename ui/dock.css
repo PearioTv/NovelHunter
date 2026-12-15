@@ -413,14 +413,14 @@
   border-radius: 13px;
   overflow: hidden;
   flex: none;
-  background: #f8fafc;
-  border: 1px solid rgba(99, 102, 241, 0.35);
-  box-shadow: 0 10px 26px -12px rgba(99, 102, 241, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  background: transparent;
+  border: 0;
+  box-shadow: 0 10px 26px -12px rgba(99, 102, 241, 0.8);
 }
-.dock .logo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.dock .logo img { width: 100%; height: 100%; object-fit: contain; display: block; }
 .brand-text { min-width: 0; }
 .brand-text b { display: block; font-size: 15.5px; letter-spacing: -0.01em; direction: ltr; text-align: right; color: #f1f5ff; }
-.brand-text span { display: block; font-size: 10px; color: var(--muted-2); margin-top: 2px; white-space: nowrap; }
+.brand-text > span { display: block; font-size: 10px; color: var(--muted-2); margin-top: 2px; white-space: nowrap; }
 .live {
   margin-inline-start: auto;
   display: inline-flex;
@@ -812,8 +812,8 @@
   box-shadow: 0 0 80px -30px rgba(99, 102, 241, 0.65), 0 36px 90px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.07);
 }
 .modal-logo {
-  background: #f8fafc;
-  object-fit: cover;
+  background: transparent;
+  object-fit: contain;
   filter: drop-shadow(0 10px 24px rgba(99, 102, 241, 0.35));
 }
 .modal-tab.active {
