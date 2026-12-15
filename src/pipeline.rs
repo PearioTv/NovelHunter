@@ -161,6 +161,13 @@ pub enum Progress {
         publisher: String,
         description: String,
         subjects: Vec<String>,
+        cover_url: Option<String>,
+        status: Option<String>,
+        views: Option<u64>,
+        readers: Option<u64>,
+        chars: Option<u64>,
+        rating: Option<f64>,
+        rating_count: Option<u64>,
         chapters: Vec<ChapterInfo>,
     },
     ChapterStarted {
@@ -507,6 +514,13 @@ pub fn run(config: &Config, progress: ProgressFn) -> Result<Summary> {
         publisher: book_meta.publisher.clone(),
         description: book_meta.description.clone(),
         subjects: book_meta.subjects.clone(),
+        cover_url: book_meta.cover_url.clone(),
+        status: book_meta.status.clone(),
+        views: book_meta.views,
+        readers: book_meta.readers,
+        chars: book_meta.chars,
+        rating: book_meta.rating,
+        rating_count: book_meta.rating_count,
         chapters: chapter_infos.clone(),
     });
 

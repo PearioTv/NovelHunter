@@ -48,6 +48,13 @@ struct LoadResult {
     publisher: String,
     description: String,
     subjects: Vec<String>,
+    cover_url: Option<String>,
+    status: Option<String>,
+    views: Option<u64>,
+    readers: Option<u64>,
+    chars: Option<u64>,
+    rating: Option<f64>,
+    rating_count: Option<u64>,
     chapters: Vec<ChapterDto>,
 }
 
@@ -149,6 +156,13 @@ async fn load_chapters(app: AppHandle, req: LoadRequest) -> Result<LoadResult, S
                 publisher,
                 description,
                 subjects,
+                cover_url,
+                status,
+                views,
+                readers,
+                chars,
+                rating,
+                rating_count,
                 chapters,
             } = event
             {
@@ -160,6 +174,13 @@ async fn load_chapters(app: AppHandle, req: LoadRequest) -> Result<LoadResult, S
                     publisher,
                     description,
                     subjects,
+                    cover_url,
+                    status,
+                    views,
+                    readers,
+                    chars,
+                    rating,
+                    rating_count,
                     chapters: chapters.iter().map(ChapterDto::from).collect(),
                 });
             }
@@ -168,6 +189,129 @@ async fn load_chapters(app: AppHandle, req: LoadRequest) -> Result<LoadResult, S
         loaded.ok_or_else(|| "لم يتم العثور على فصول في هذه الصفحة.".to_string())
     });
     handle.await.map_err(|err| err.to_string())?
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CoverRequest {
+    url: String,
+    output: String,
+    referer: Option<String>,
+    cookies_file: Option<String>,
+    cookies_text: Option<String>,
+    cookie_header: Option<String>,
+    user_agent: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CoverFetchRequest {
+    url: String,
+    referer: Option<String>,
+    cookies_file: Option<String>,
+    cookies_text: Option<String>,
+    cookie_header: Option<String>,
+    user_agent: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CoverData {
+    data_url: String,
+    mime: String,
+    bytes: usize,
+}
+
+fn fetch_cover_bytes(
+    url: &str,
+    referer: Option<&str>,
+    cookies_file: Option<&str>,
+    cookies_text: Option<&str>,
+    cookie_header: Option<&str>,
+    user_agent: Option<&str>,
+) -> Result<(Vec<u8>, String), String> {
+    let mut client = webtoepub::http::HttpClient::client_from_sources(
+        0,
+        user_agent,
+        cookies_file.map(std::path::Path::new),
+        cookies_text,
+        cookie_header,
+    )
+    .map_err(|err| format!("{err:#}"))?;
+    let (bytes, reported) = client
+        .fetch_bytes(url, referer)
+        .map_err(|err| format!("{err:#}"))?;
+    let mime = image_mime(&bytes, reported.as_deref());
+    Ok((bytes, mime))
+}
+
+/// Trust the server's image content type, otherwise sniff the first bytes.
+fn image_mime(bytes: &[u8], reported: Option<&str>) -> String {
+    if let Some(reported) = reported {
+        let mime = reported.split(';').next().unwrap_or("").trim().to_ascii_lowercase();
+        if mime.starts_with("image/") {
+            return mime;
+        }
+    }
+    if bytes.starts_with(&[0xff, 0xd8, 0xff]) {
+        "image/jpeg".to_string()
+    } else if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        "image/png".to_string()
+    } else if bytes.starts_with(b"GIF8") {
+        "image/gif".to_string()
+    } else if bytes.len() > 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
+        "image/webp".to_string()
+    } else {
+        "image/jpeg".to_string()
+    }
+}
+
+/// Fetch the cover once for display in the app (data URL, no remote hotlink).
+#[tauri::command]
+async fn fetch_cover(req: CoverFetchRequest) -> Result<CoverData, String> {
+    tauri::async_runtime::spawn_blocking(move || -> Result<CoverData, String> {
+        let (bytes, mime) = fetch_cover_bytes(
+            &req.url,
+            req.referer.as_deref(),
+            req.cookies_file.as_deref(),
+            req.cookies_text.as_deref(),
+            req.cookie_header.as_deref(),
+            req.user_agent.as_deref(),
+        )?;
+        let encoded = {
+            use base64::Engine as _;
+            base64::engine::general_purpose::STANDARD.encode(&bytes)
+        };
+        Ok(CoverData {
+            data_url: format!("data:{mime};base64,{encoded}"),
+            mime,
+            bytes: bytes.len(),
+        })
+    })
+    .await
+    .map_err(|err| err.to_string())?
+}
+
+/// Download the story cover and write it to the path chosen in the save dialog.
+#[tauri::command]
+async fn save_cover(req: CoverRequest) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || -> Result<String, String> {
+        let (bytes, _) = fetch_cover_bytes(
+            &req.url,
+            req.referer.as_deref(),
+            req.cookies_file.as_deref(),
+            req.cookies_text.as_deref(),
+            req.cookie_header.as_deref(),
+            req.user_agent.as_deref(),
+        )?;
+        if let Some(parent) = std::path::Path::new(&req.output).parent() {
+            std::fs::create_dir_all(parent).map_err(|err| err.to_string())?;
+        }
+        std::fs::write(&req.output, bytes).map_err(|err| err.to_string())?;
+        Ok(req.output)
+    })
+    .await
+    .map_err(|err| err.to_string())?
 }
 
 #[tauri::command]
@@ -461,6 +605,8 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             list_adapters,
             load_chapters,
+            fetch_cover,
+            save_cover,
             build_epub,
             reveal_path,
             open_file,

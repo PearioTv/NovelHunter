@@ -5,40 +5,301 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Novel Hunter — من الويب إلى EPUB</title>
   <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="dock.css" />
 </head>
 <body>
   <div class="glow glow-a"></div>
   <div class="glow glow-b"></div>
+  <div class="glow glow-c"></div>
 
-  <div class="app">
-    <aside class="sidebar">
-      <div class="brand">
+  <div class="app shell">
+    <!-- ======================= MAIN STAGE ======================= -->
+    <main class="stage">
+      <header class="stage-head glass">
+        <div class="head-book">
+          <div class="poster-thumb hidden" id="stagePoster">
+            <img id="stagePosterImg" alt="غلاف الرواية" />
+            <button class="poster-dl" id="stageCoverBtn" type="button" title="تحميل الغلاف" aria-label="تحميل الغلاف">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 4v10"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg>
+            </button>
+          </div>
+          <div class="head-text">
+            <div class="eyebrow">
+              <span class="pulse" id="statusDot"></span>
+              <span id="status">جاهز للبدء</span>
+            </div>
+            <h1 class="book-title" id="stageTitle" dir="auto">Novel Hunter</h1>
+            <div class="book-meta">
+              <span id="stageAuthor">ألصق رابط الرواية في الشريط الجانبي للبدء</span>
+              <span class="chip accent hidden" id="stageAdapter"></span>
+              <span class="chip cyan hidden" id="stageLang"></span>
+              <span class="chip hidden" id="stageCoverChip">الغلاف متوفر</span>
+            </div>
+          </div>
+        </div>
+        <div class="head-right">
+          <div class="stat"><b id="statChapters">0</b><span>فصلًا</span></div>
+          <div class="stat"><b id="statSelected">0</b><span>محدّدًا</span></div>
+          <button id="clearBtn" class="ghost-btn" type="button">مسح</button>
+          <button id="aboutBtn" class="ghost-btn icon-only about-btn" type="button" title="حول البرنامج والتبرع" aria-label="حول البرنامج">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 10.5v6"/><circle cx="12" cy="7.6" r="0.9" fill="currentColor" stroke="none"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <section class="chapters-card glass">
+        <div class="chapter-toolbar">
+          <label class="search">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.2-3.2"/></svg>
+            <input id="search" type="search" placeholder="ابحث في الفصول…" autocomplete="off" />
+          </label>
+          <div class="range">
+            <span>من الفصل</span>
+            <input id="rangeFrom" type="number" min="1" placeholder="1" />
+            <span>إلى</span>
+            <input id="rangeTo" type="number" min="1" placeholder="100" />
+            <button id="selectRange" class="mini-btn" type="button">تطبيق النطاق</button>
+          </div>
+          <button id="selectAll" class="mini-btn plain" type="button">تحديد الكل</button>
+          <button id="selectNone" class="mini-btn plain" type="button">إلغاء</button>
+        </div>
+
+        <div class="list-head">
+          <span id="selectedCount">0 محدد</span>
+          <span class="list-count">الفصول · <b id="chapterCount">0</b></span>
+          <span id="filterInfo" class="filter-info"></span>
+        </div>
+
+        <div class="content list-scroll" id="content">
+          <div class="empty" id="emptyState">
+            <div class="empty-art">
+              <svg viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <rect x="24" y="16" width="72" height="88" rx="14" stroke="url(#g2)" stroke-width="3"/>
+                <path d="M40 40h40M40 54h40M40 68h26" stroke="#64748b" stroke-width="3" stroke-linecap="round"/>
+                <circle cx="92" cy="88" r="16" fill="#0b1220" stroke="url(#g2)" stroke-width="3"/>
+                <path d="M86 88l4 4 8-8" stroke="#22d3ee" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+                <defs>
+                  <linearGradient id="g2" x1="24" y1="16" x2="96" y2="104" gradientUnits="userSpaceOnUse">
+                    <stop stop-color="#818cf8"/><stop offset="1" stop-color="#22d3ee"/>
+                  </linearGradient>
+                </defs>
+              </svg>
+            </div>
+            <h2>ابدأ بتحويل روايتك المفضلة</h2>
+            <p>ألصق رابط الرواية في «المصدر» داخل الشريط الجانبي، وسيتولى البرنامج جمع الفصول والصور وبناء ملف EPUB أو TXT جاهز للقراءة.</p>
+            <div class="feature-row">
+              <div class="feature"><span>📚</span> EPUB 3 قياسي</div>
+              <div class="feature"><span>🖼️</span> تضمين الصور والغلاف</div>
+              <div class="feature"><span>🌐</span> دعم مواقع متعددة</div>
+            </div>
+          </div>
+
+          <div class="hidden" id="chaptersPanel">
+            <div class="chapter-list" id="chapterList"></div>
+          </div>
+
+          <div class="result-card hidden" id="resultCard">
+            <div class="result-icon">✅</div>
+            <div class="result-body">
+              <h3>تم إنشاء الكتاب بنجاح</h3>
+              <p id="resultPath" dir="ltr"></p>
+              <p class="result-meta" id="resultMeta"></p>
+            </div>
+            <div class="result-actions">
+              <button class="btn primary" id="openFileBtn">فتح الملف</button>
+              <button class="btn ghost" id="revealBtn">عرض المجلد</button>
+            </div>
+          </div>
+
+          <div class="result-card warn hidden" id="missingCard">
+            <div class="result-icon">⚠️</div>
+            <div class="result-body">
+              <h3><span id="missingCount">0</span> فصل لم يُنزَّل ولم يُدرج في الملف</h3>
+              <ul class="missing-list" id="missingList"></ul>
+              <p class="result-meta" id="missingReport" dir="ltr"></p>
+            </div>
+            <div class="result-actions">
+              <button class="btn ghost" id="openReportBtn">فتح التقرير</button>
+            </div>
+          </div>
+        </div>
+
+        <footer class="stage-foot">
+          <div class="progress-block">
+            <div class="progress"><div id="progressFill"></div></div>
+            <div class="progress-row">
+              <span id="progressLabel">لا توجد عملية جارية</span>
+              <span id="progressPct">0%</span>
+            </div>
+          </div>
+          <div class="chip">EPUB 3</div>
+        </footer>
+      </section>
+    </main>
+
+    <!-- ======================= GLASS DOCK ======================= -->
+    <aside class="dock glass">
+      <div class="dock-brand">
         <div class="logo">
           <img src="novel-hunter.png" alt="Novel Hunter" />
         </div>
         <div class="brand-text">
-          <h1>Novel Hunter</h1>
-          <p>حوّل رواياتك إلى كتب إلكترونية</p>
+          <b>Novel Hunter</b>
+          <span>الإصدار <span id="appVersionText">1.0.34</span> · Rust</span>
         </div>
+        <span class="live"><i></i> جاهز</span>
       </div>
 
-      <section class="card">
-        <div class="card-title">
-          <span class="step">1</span>
-          <h2>المصدر</h2>
-        </div>
-        <label class="label" for="url">رابط الرواية أو صفحة الفهرس</label>
-        <div class="url-row">
-          <input id="url" dir="ltr" type="url" placeholder="https://www.royalroad.com/fiction/..." autocomplete="off" spellcheck="false" />
-        </div>
-        <button id="loadBtn" class="btn primary full">
-          <span class="btn-label">جلب الفصول</span>
-          <span class="spinner hidden"></span>
+      <nav class="dock-nav" role="tablist">
+        <button class="nav-item active" type="button" role="tab" data-panel="source">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M10 13a5 5 0 0 0 7.1 0l3-3a5 5 0 0 0-7.1-7.1L11 4.9"/><path d="M14 11a5 5 0 0 0-7.1 0l-3 3a5 5 0 0 0 7.1 7.1L13 19.1"/></svg>
+          <span class="n">المصدر</span>
+          <span class="badge">1</span>
         </button>
-        <p class="hint">الصق رابط صفحة الرواية أو صفحة قائمة الفصول، ثم اضغط «جلب الفصول».</p>
+        <button class="nav-item" type="button" role="tab" data-panel="book">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5"/></svg>
+          <span class="n">بيانات الكتاب</span>
+          <span class="badge">2</span>
+        </button>
+        <button class="nav-item" type="button" role="tab" data-panel="options">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 6h10"/><path d="M18 6h2"/><circle cx="16" cy="6" r="2.2"/><path d="M4 12h2"/><path d="M10 12h10"/><circle cx="8" cy="12" r="2.2"/><path d="M4 18h12"/><path d="M20 18h0"/><circle cx="18" cy="18" r="2.2"/></svg>
+          <span class="n">الخيارات</span>
+          <span class="badge">3</span>
+        </button>
+        <button class="nav-item" type="button" role="tab" data-panel="log">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 6h16"/><path d="M4 12h10"/><path d="M4 18h13"/></svg>
+          <span class="n">العمليات</span>
+          <span class="badge">4</span>
+        </button>
+      </nav>
 
-        <details class="advanced">
-          <summary>خيارات متقدمة</summary>
+      <div class="panels" id="dockPanels">
+        <!-- source -->
+        <section class="panel active" id="panel-source" role="tabpanel">
+          <div class="field">
+            <div class="label-row"><label class="label" for="url">رابط الرواية أو صفحة الفهرس</label><em>مطلوب</em></div>
+            <input id="url" dir="ltr" type="url" placeholder="https://wtr-lab.com/en/novel/..." autocomplete="off" spellcheck="false" />
+          </div>
+          <button id="loadBtn" class="btn primary full" type="button">
+            <span class="btn-label">جلب الفصول</span>
+            <span class="spinner hidden"></span>
+          </button>
+          <p class="hint">يُكتشف الموقع تلقائيًا، ثم تُعرض كل الفصول — بما فيها ما لا يظهر في الصفحة الأولى.</p>
+
+          <details class="fold" id="cookiesFold">
+            <summary>الكوكيز وتسجيل الدخول</summary>
+            <div class="field">
+              <div class="label-row"><label class="label" for="cookiesText">كوكيز الحساب</label><em>اختياري</em></div>
+              <textarea id="cookiesText" dir="ltr" rows="4" spellcheck="false"
+                placeholder="# Netscape HTTP Cookie File
+.wtr-lab.com	TRUE	/	TRUE	0	cf_clearance	...
+(أو سطر واحد: cf_clearance=...; session=...)"></textarea>
+              <p class="hint">الصق ملف الكوكيز (Netscape أو JSON) أو سطر <code dir="ltr">Cookie</code> جاهز، بعد تسجيل الدخول للموقع.</p>
+            </div>
+            <div class="field">
+              <label class="label" for="cookiesFile">ملف كوكيز المتصفح</label>
+              <div class="file-row">
+                <input id="cookiesFile" dir="ltr" type="text" placeholder="cookies.txt" spellcheck="false" />
+                <button class="btn ghost sm" id="browseCookies" type="button">استعراض</button>
+              </div>
+            </div>
+            <div class="field">
+              <label class="label" for="cookieHeader">ترويسة Cookie</label>
+              <input id="cookieHeader" dir="ltr" type="text" placeholder="cf_clearance=...; session=..." spellcheck="false" />
+            </div>
+            <div class="field">
+              <label class="label" for="userAgent">User-Agent</label>
+              <input id="userAgent" dir="ltr" type="text" placeholder="Mozilla/5.0 (Windows NT 10.0; Win64; x64) ..." spellcheck="false" />
+              <p class="hint">مهم مع كوكي <code dir="ltr">cf_clearance</code>: انسخ UA من نفس المتصفح الذي صدّرت منه الكوكيز.</p>
+            </div>
+            <div class="field">
+              <div class="file-row">
+                <button class="btn ghost sm" id="openWtrLogin" type="button">تسجيل الدخول داخل البرنامج</button>
+                <button class="btn ghost sm" id="captureWtrCookies" type="button">التقاط الكوكيز</button>
+              </div>
+              <p class="hint">نافذة حقيقية للموقع داخل البرنامج مرة واحدة، ثم يعمل التنزيل في نافذة مخفية ويحل فحص الأمان بنفسه.</p>
+            </div>
+            <div class="field">
+              <div class="label-row"><label class="label" for="turnstileToken">رمز Turnstile</label><em>متقدم</em></div>
+              <input id="turnstileToken" dir="ltr" type="text" placeholder="0.xxxxx..." spellcheck="false" />
+              <button class="btn ghost sm" id="openChallenge" type="button">فتح صفحة التحدي</button>
+            </div>
+          </details>
+        </section>
+
+        <!-- book -->
+        <section class="panel" id="panel-book" role="tabpanel">
+          <div class="panel-empty" id="bookEmpty">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5"/></svg>
+            <b>لا توجد بيانات بعد</b>
+            <span>ألصق رابط الرواية ثم اضغط «جلب الفصول» لعرض الغلاف وكامل معلومات الكتاب.</span>
+          </div>
+
+          <div id="metaCard" class="hidden">
+            <div class="poster-card">
+              <div class="poster poster-lg">
+                <img id="bookCover" class="hidden" alt="غلاف الرواية" />
+                <div class="cover-fallback" id="bookCoverFallback">NH</div>
+                <button class="poster-download" id="downloadCoverBtn" type="button" disabled>
+                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 4v10"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg>
+                  تحميل الغلاف
+                </button>
+              </div>
+              <div class="poster-side">
+                <span class="kicker" id="adapterBadge">—</span>
+                <b class="poster-title" id="bookPosterTitle" dir="auto">—</b>
+                <span class="poster-author" id="bookPosterAuthor" dir="auto">—</span>
+                <div class="poster-state"><i></i> <span id="posterState">جاهزة للتصدير</span></div>
+              </div>
+            </div>
+
+            <div class="info-grid">
+              <div class="cell"><b id="infoChapters">0</b><span>فصلًا</span></div>
+              <div class="cell"><b id="infoLocked">0</b><span>مقفل بتذاكر</span></div>
+              <div class="cell"><b id="infoViews">—</b><span>مشاهدة</span></div>
+              <div class="cell"><b id="infoReaders">—</b><span>قارئًا</span></div>
+              <div class="cell"><b id="infoChars">—</b><span>حرفًا</span></div>
+              <div class="cell"><b id="infoRating">—</b><span>تقييم</span></div>
+            </div>
+
+            <div class="field">
+              <div class="label-row"><label class="label" for="bookTitle">العنوان</label><em>قابل للتعديل</em></div>
+              <input id="bookTitle" dir="auto" type="text" />
+            </div>
+            <div class="field">
+              <label class="label" for="bookAuthor">المؤلف</label>
+              <input id="bookAuthor" dir="auto" type="text" />
+            </div>
+            <div class="row2">
+              <div class="field">
+                <label class="label" for="bookLanguage">اللغة</label>
+                <input id="bookLanguage" dir="ltr" type="text" />
+              </div>
+              <div class="field">
+                <label class="label">الناشر</label>
+                <div class="static-value" id="bookPublisher">—</div>
+              </div>
+            </div>
+
+            <div class="info-rows">
+              <div><span>الحالة</span><b id="infoStatus">—</b></div>
+              <div><span>المصدر</span><b id="infoAdapter">—</b></div>
+              <div><span>الرابط</span><b class="ellipsis" id="infoUrl" dir="ltr">—</b></div>
+              <div><span>الغلاف</span><b id="infoCover">—</b></div>
+              <div><span>المُحلّل</span><b id="infoParser" dir="ltr">—</b></div>
+            </div>
+
+            <div class="field">
+              <label class="label" for="bookDescription">الوصف</label>
+              <textarea id="bookDescription" dir="auto" rows="5"></textarea>
+            </div>
+
+            <div class="tags" id="bookTags"></div>
+          </div>
+        </section>
+
+        <!-- options -->
+        <section class="panel" id="panel-options" role="tabpanel">
           <div class="field">
             <label class="label" for="toc">رابط الفهرس (اختياري)</label>
             <input id="toc" dir="ltr" type="url" placeholder="https://..." />
@@ -53,10 +314,11 @@
             <label class="label" for="delay">التأخير بين الطلبات (مللي ثانية)</label>
             <input id="delay" type="number" min="0" step="100" value="800" />
           </div>
-          <label class="check"><input type="checkbox" id="noImages" /> تجاهل الصور</label>
-          <label class="check"><input type="checkbox" id="removeNotes" /> حذف ملاحظات المؤلف</label>
-          <label class="check"><input type="checkbox" id="resumeDownload" checked /> استئناف التنزيل (حفظ الفصول المنزّلة)</label>
-          <label class="check"><input type="checkbox" id="browserFallback" checked /> حل فحص Cloudflare تلقائيًا داخل محرك WebView2 المدمج (بدون نافذة أو تدخل)</label>
+
+          <label class="check"><span>تجاهل الصور<small>أسرع، لكن بلا صور داخل الكتاب</small></span><input type="checkbox" id="noImages" /></label>
+          <label class="check"><span>حذف ملاحظات المؤلف<small>تنظيف هوامش الفصل</small></span><input type="checkbox" id="removeNotes" /></label>
+          <label class="check"><span>استئناف التنزيل<small>يحفظ الفصول المنزّلة بجانب الكتاب</small></span><input type="checkbox" id="resumeDownload" checked /></label>
+          <label class="check"><span>حل التحديات داخل المحرك المدمج<small>WebView2 مخفي · بلا Edge أو Chrome</small></span><input type="checkbox" id="browserFallback" checked /></label>
 
           <div class="field" style="margin-top: 14px">
             <label class="label" for="unlock">فتح الفصول المقفلة في WTR-Lab (يستهلك تذاكر)</label>
@@ -68,224 +330,58 @@
               <option value="100">فتح 100 فصل</option>
               <option value="all">فتح كل الفصول المتبقية</option>
             </select>
-            <p class="hint">
-              يستخدم رصيد التذاكر في حسابك على WTR-Lab، ويعمل فقط مع كوكيز مسجّلة.
-              تُطبع التكلفة والرصيد في السجل قبل الخصم، ولن يُخصم شيء إذا كان الرصيد غير كافٍ.
-              اتركه على «لا» إن لم تكن تريد خصم تذاكر.
-            </p>
+            <p class="hint">يستخدم رصيد تذاكر حسابك على WTR-Lab ويطبع التكلفة والرصيد في السجل قبل الخصم. اتركه على «لا» إن لم تكن تريد خصم تذاكر.</p>
           </div>
+        </section>
 
-          <div class="field" style="margin-top: 14px">
-            <label class="label" for="cookiesText">كوكيز حسابك (الصق هنا أو اختر ملفًا)</label>
-            <textarea id="cookiesText" dir="ltr" rows="4" spellcheck="false"
-              placeholder="# Netscape HTTP Cookie File
-.wtr-lab.com	TRUE	/	TRUE	0	cf_clearance	...
-(أو سطر واحد: cf_clearance=...; session=...)"></textarea>
-            <p class="hint">
-              الصق محتوى ملف <code>cookies.txt</code> أو ملف JSON المصدَّر من متصفحك (بعد تسجيل الدخول للموقع)،
-              أو سطر <code>Cookie</code> جاهز. تُستخدم هذه الكوكيز في جلب قائمة الفصول وتنزيل متنها.
-            </p>
+        <!-- log -->
+        <section class="panel" id="panel-log" role="tabpanel">
+          <div class="log-head">
+            <span class="dot"></span>
+            <span>سجل العمليات</span>
+            <button class="mini-btn plain" id="logClear" type="button">مسح</button>
           </div>
-          <div class="field">
-            <label class="label" for="cookiesFile">ملف كوكيز المتصفح (اختياري)</label>
-            <div class="file-row">
-              <input id="cookiesFile" dir="ltr" type="text" placeholder="cookies.txt" spellcheck="false" />
-              <button class="btn ghost sm" id="browseCookies">استعراض</button>
-            </div>
-            <p class="hint">صدّر الكوكيز من متصفحك بصيغة Netscape لفتح المواقع المحمية.</p>
-          </div>
-          <div class="field">
-            <label class="label" for="cookieHeader">ترويسة Cookie (اختياري)</label>
-            <input id="cookieHeader" dir="ltr" type="text" placeholder="cf_clearance=...; session=..." spellcheck="false" />
-          </div>
-          <div class="field">
-            <label class="label" for="userAgent">User-Agent (اختياري)</label>
-            <input id="userAgent" dir="ltr" type="text" placeholder="Mozilla/5.0 (Windows NT 10.0; Win64; x64) ..." spellcheck="false" />
-            <p class="hint">
-              مهم عند استخدام كوكي <code dir="ltr">cf_clearance</code>: انسخ UA من نفس المتصفح
-              الذي صدّرت منه الكوكيز (اكتب <code dir="ltr">chrome://version</code> في شريط العنوان).
-              عدم تطابقه يجعل Cloudflare يطلب تحديًا جديدًا.
-            </p>
-          </div>
-          <div class="field">
-            <label class="label">تسجيل الدخول داخل البرنامج (بدون تصدير كوكيز)</label>
-            <div class="file-row">
-              <button class="btn ghost sm" id="openWtrLogin" type="button">فتح نافذة تسجيل الدخول</button>
-              <button class="btn ghost sm" id="captureWtrCookies" type="button">التقاط الكوكيز الآن</button>
-            </div>
-            <p class="hint">
-              تفتح نافذة حقيقية لموقع WTR-Lab داخل البرنامج لتسجيل الدخول مرة واحدة فقط.
-              سيلتقط البرنامج الكوكيز تلقائيًا (بما فيها كوكي الجلسة و<code dir="ltr">cf_clearance</code>)
-              ويضعها في الحقل أعلاه. بعدها لا تحتاج هذه النافذة: التنزيل يعمل في نافذة مخفية
-              خارج الشاشة ويحل فحص الأمان بنفسه.
-            </p>
-          </div>
-          <div class="field">
-            <label class="label" for="turnstileToken">رمز Turnstile (اختياري)</label>            <input id="turnstileToken" dir="ltr" type="text" placeholder="0.xxxxx..." spellcheck="false" />
-            <p class="hint">
-              لا تحتاجه عادةً: البرنامج يحل التحدي تلقائيًا داخل محرك WebView2 المدمج خارج الشاشة
-              (نافذة حقيقية بكامل بصمتها، بنقرة آلية على أداة Turnstile). هذا الحقل للحل اليدوي
-              المتقدم فقط؛ الرمز يُلتقط من طلب
-              <code dir="ltr">POST /api/reader/get</code> أو
-              <code dir="ltr">/api/turnstile/verify</code> قبل إرساله (أوقف الطلب مؤقتًا
-              في Network) ويُستخدم مرة واحدة فقط.
-            </p>
-            <button class="btn ghost sm" id="openChallenge" type="button">فتح صفحة التحدي داخل البرنامج</button>
-          </div>
-        </details>
-      </section>
+          <div class="log" id="log" dir="ltr"></div>
+          <p class="hint">لا يظهر أي فصل فاشل كنص بديل داخل الكتاب: يُستبعد ويُكتب تقرير <span dir="ltr">.failed.txt</span> بجانبه.</p>
+        </section>
+      </div>
 
-      <section class="card hidden" id="metaCard">
-        <div class="card-title">
-          <span class="step">2</span>
-          <h2>بيانات الكتاب</h2>
-          <span class="badge" id="adapterBadge">—</span>
-        </div>
-        <div class="field">
-          <label class="label" for="bookTitle">العنوان</label>
-          <input id="bookTitle" type="text" />
-        </div>
-        <div class="field">
-          <label class="label" for="bookAuthor">المؤلف</label>
-          <input id="bookAuthor" type="text" />
-        </div>
-        <div class="row2">
-          <div class="field">
-            <label class="label" for="bookLanguage">اللغة</label>
-            <input id="bookLanguage" dir="ltr" type="text" />
-          </div>
-          <div class="field">
-            <label class="label">الناشر</label>
-            <div class="static-value" id="bookPublisher">—</div>
-          </div>
-        </div>
-        <div class="field">
-          <label class="label" for="bookDescription">الوصف</label>
-          <textarea id="bookDescription" rows="3"></textarea>
-        </div>
-        <div class="tags" id="bookTags"></div>
-      </section>
+      <div class="dock-foot">
+        <button class="support-btn" id="supportBtn" type="button">
+          <span class="heart">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M12 20.7s-7.5-4.6-9.3-9A5.3 5.3 0 0 1 12 7.1a5.3 5.3 0 0 1 9.3 4.6c-1.8 4.4-9.3 9-9.3 9z"/>
+            </svg>
+          </span>
+          <span class="support-text">
+            <b>ادعم المشروع</b>
+            <small>التبرع اختياري تمامًا</small>
+          </span>
+          <span class="support-go">صفحة الدعم</span>
+        </button>
 
-      <div class="sidebar-foot">
-        <span class="dot"></span>
-        <span>يعمل محليًا بالكامل — لا تُرفع بياناتك إلى أي خدمة.</span>
+        <div class="selection"><span>الفصول المحددة</span><b id="selectedCountFoot">0</b></div>
+        <div class="actions">
+          <button id="saveTxtBtn" class="txt-btn" type="button" disabled>حفظ TXT</button>
+          <button id="buildBtn" class="primary-btn" type="button" disabled>إنشاء EPUB</button>
+        </div>
       </div>
     </aside>
-
-    <main class="main">
-      <header class="topbar">
-        <div class="status-wrap">
-          <span class="status-dot" id="statusDot"></span>
-          <span class="status" id="status">جاهز للبدء</span>
-        </div>
-        <div class="top-actions">
-          <button id="aboutBtn" class="btn ghost about-btn" title="حول البرنامج والتبرع">حول</button>
-          <button id="clearBtn" class="btn ghost">مسح</button>
-          <button id="saveTxtBtn" class="btn ghost" disabled>حفظ TXT</button>
-          <button id="buildBtn" class="btn accent" disabled>إنشاء EPUB</button>
-        </div>
-      </header>
-
-      <section class="content" id="content">
-        <div class="empty" id="emptyState">
-          <div class="empty-art">
-            <svg viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg">
-              <rect x="24" y="16" width="72" height="88" rx="14" stroke="url(#g2)" stroke-width="3"/>
-              <path d="M40 40h40M40 54h40M40 68h26" stroke="#64748b" stroke-width="3" stroke-linecap="round"/>
-              <circle cx="92" cy="88" r="16" fill="#0b1220" stroke="url(#g2)" stroke-width="3"/>
-              <path d="M86 88l4 4 8-8" stroke="#22d3ee" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-              <defs>
-                <linearGradient id="g2" x1="24" y1="16" x2="96" y2="104" gradientUnits="userSpaceOnUse">
-                  <stop stop-color="#818cf8"/><stop offset="1" stop-color="#22d3ee"/>
-                </linearGradient>
-              </defs>
-            </svg>
-          </div>
-          <h2>ابدأ بتحويل روايتك المفضلة</h2>
-          <p>ألصق رابط الرواية في الأعلى، وسيتولى البرنامج جمع الفصول والصور وبناء ملف EPUB جاهز للقراءة.</p>
-          <div class="feature-row">
-            <div class="feature"><span>📚</span> EPUB 3 قياسي</div>
-            <div class="feature"><span>🖼️</span> تضمين الصور</div>
-            <div class="feature"><span>🌐</span> دعم مواقع متعددة</div>
-          </div>
-        </div>
-
-        <div class="hidden" id="chaptersPanel">
-          <div class="panel-head">
-            <div class="panel-title">
-              <h2>الفصول</h2>
-              <span class="pill" id="chapterCount">0</span>
-            </div>
-            <div class="tools">
-              <input id="search" type="search" placeholder="ابحث في الفصول…" />
-              <button id="selectAll" class="btn ghost sm">تحديد الكل</button>
-              <button id="selectNone" class="btn ghost sm">إلغاء التحديد</button>
-            </div>
-          </div>
-          <div class="range-tools">
-            <span class="range-title">تحديد نطاق:</span>
-            <span>من الفصل</span>
-            <input id="rangeFrom" type="number" min="1" placeholder="77" />
-            <span>إلى</span>
-            <input id="rangeTo" type="number" min="1" placeholder="100" />
-            <button id="selectRange" class="btn sm primary-soft">تطبيق النطاق</button>
-            <span class="range-hint">مثال: من 77 إلى 100</span>
-          </div>
-          <div class="selection-info">
-            <span id="selectedCount">0 محدد</span>
-            <span id="filterInfo"></span>
-          </div>
-          <div class="chapter-list" id="chapterList"></div>
-        </div>
-
-        <div class="result-card hidden" id="resultCard">
-          <div class="result-icon">✅</div>
-          <div class="result-body">
-            <h3>تم إنشاء الكتاب بنجاح</h3>
-            <p id="resultPath" dir="ltr"></p>
-            <p class="result-meta" id="resultMeta"></p>
-          </div>
-          <div class="result-actions">
-            <button class="btn primary" id="openFileBtn">فتح الملف</button>
-            <button class="btn ghost" id="revealBtn">عرض المجلد</button>
-          </div>
-        </div>
-
-        <div class="result-card warn hidden" id="missingCard">
-          <div class="result-icon">⚠️</div>
-          <div class="result-body">
-            <h3><span id="missingCount">0</span> فصل لم يُنزَّل ولم يُدرج في الملف</h3>
-            <ul class="missing-list" id="missingList"></ul>
-            <p class="result-meta" id="missingReport" dir="ltr"></p>
-          </div>
-          <div class="result-actions">
-            <button class="btn ghost" id="openReportBtn">فتح التقرير</button>
-          </div>
-        </div>
-      </section>
-
-      <footer class="footer">
-        <div class="progress-row">
-          <span id="progressLabel">لا توجد عملية جارية</span>
-          <span id="progressPct">0%</span>
-        </div>
-        <div class="progress"><div id="progressFill"></div></div>
-        <button class="log-toggle" id="logToggle">سجل العمليات <span>▾</span></button>
-        <div class="log hidden" id="log" dir="ltr"></div>
-      </footer>
-    </main>
   </div>
 
+  <!-- ======================= ABOUT / DONATION ======================= -->
   <div class="modal-overlay hidden" id="aboutOverlay" role="dialog" aria-modal="true" aria-labelledby="aboutTitle">
     <div class="modal">
-      <button class="modal-close" id="aboutClose" type="button" aria-label="إغلاق">✕</button>
+      <button class="modal-close" id="aboutClose" type="button" aria-label="إغلاق">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="m6 6 12 12"/><path d="m18 6-12 12"/></svg>
+      </button>
 
       <div class="modal-hero">
         <img src="novel-hunter.png" alt="" class="modal-logo" />
         <div class="modal-hero-text">
           <h2 id="aboutTitle">Novel Hunter</h2>
           <p class="modal-tag">قنّاص الروايات — من الويب إلى EPUB</p>
-          <span class="version-pill">الإصدار <b id="appVersion">1.0.29</b></span>
+          <span class="version-pill">الإصدار <b id="appVersion">1.0.34</b></span>
         </div>
       </div>
 
@@ -332,12 +428,19 @@
           انسخ المعرّف وألصقه في خانة «Binance Pay ← إرسال» داخل تطبيق Binance.
           تأكد من اسم المستلم قبل تأكيد أي تحويل.
         </p>
+        <div class="contact-card">
+          <div class="contact-text">
+            <span class="contact-label">للتواصل والاقتراحات عبر تيليجرام</span>
+            <span class="contact-value" dir="ltr">https://t.me/Dowge</span>
+          </div>
+          <button class="btn primary-soft sm" id="openTelegramDonate" type="button">فتح المحادثة</button>
+        </div>
       </section>
 
       <footer class="modal-foot">
         <span>صُنع بـ Rust — يعمل محليًا بالكامل</span>
         <span class="foot-sep">•</span>
-        <span>الإصدار <span id="appVersionFoot">1.0.29</span></span>
+        <span>الإصدار <span id="appVersionFoot">1.0.34</span></span>
       </footer>
     </div>
   </div>

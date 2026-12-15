@@ -1,6 +1,6 @@
 [package]
 name = "webtoepub"
-version = "1.0.33"
+version = "1.0.34"
 edition = "2024"
 description = "Novel Hunter — native Rust web novel to EPUB converter"
 license = "MIT"

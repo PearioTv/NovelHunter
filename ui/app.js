@@ -15,6 +15,10 @@ const state = {
   lastPath: null,
   lastReport: null,
   wtrLoginPoll: null,
+  coverUrl: null,
+  coverDataUrl: null,
+  coverMime: null,
+  coverBytes: 0,
 };
 
 // Exposed for automated UI tests (harmless in normal use).
@@ -44,10 +48,12 @@ const els = {
   buildBtn: $("#buildBtn"),
   saveTxtBtn: $("#saveTxtBtn"),
   clearBtn: $("#clearBtn"),
+  supportBtn: $("#supportBtn"),
   rangeFrom: $("#rangeFrom"),
   rangeTo: $("#rangeTo"),
   selectRange: $("#selectRange"),
   metaCard: $("#metaCard"),
+  bookEmpty: $("#bookEmpty"),
   bookTitle: $("#bookTitle"),
   bookAuthor: $("#bookAuthor"),
   bookLanguage: $("#bookLanguage"),
@@ -55,11 +61,39 @@ const els = {
   bookDescription: $("#bookDescription"),
   bookTags: $("#bookTags"),
   adapterBadge: $("#adapterBadge"),
+  bookPosterTitle: $("#bookPosterTitle"),
+  bookPosterAuthor: $("#bookPosterAuthor"),
+  posterState: $("#posterState"),
+  bookCover: $("#bookCover"),
+  bookCoverFallback: $("#bookCoverFallback"),
+  downloadCoverBtn: $("#downloadCoverBtn"),
+  infoChapters: $("#infoChapters"),
+  infoLocked: $("#infoLocked"),
+  infoViews: $("#infoViews"),
+  infoReaders: $("#infoReaders"),
+  infoChars: $("#infoChars"),
+  infoRating: $("#infoRating"),
+  infoStatus: $("#infoStatus"),
+  infoAdapter: $("#infoAdapter"),
+  infoUrl: $("#infoUrl"),
+  infoCover: $("#infoCover"),
+  infoParser: $("#infoParser"),
+  stagePoster: $("#stagePoster"),
+  stagePosterImg: $("#stagePosterImg"),
+  stageCoverBtn: $("#stageCoverBtn"),
+  stageTitle: $("#stageTitle"),
+  stageAuthor: $("#stageAuthor"),
+  stageAdapter: $("#stageAdapter"),
+  stageLang: $("#stageLang"),
+  stageCoverChip: $("#stageCoverChip"),
+  statChapters: $("#statChapters"),
+  statSelected: $("#statSelected"),
   emptyState: $("#emptyState"),
   chaptersPanel: $("#chaptersPanel"),
   chapterList: $("#chapterList"),
   chapterCount: $("#chapterCount"),
   selectedCount: $("#selectedCount"),
+  selectedCountFoot: $("#selectedCountFoot"),
   filterInfo: $("#filterInfo"),
   search: $("#search"),
   selectAll: $("#selectAll"),
@@ -70,7 +104,7 @@ const els = {
   progressPct: $("#progressPct"),
   progressFill: $("#progressFill"),
   log: $("#log"),
-  logToggle: $("#logToggle"),
+  logClear: $("#logClear"),
   toast: $("#toast"),
   resultCard: $("#resultCard"),
   resultPath: $("#resultPath"),
@@ -91,10 +125,15 @@ const els = {
   panelAbout: $("#panelAbout"),
   panelDonate: $("#panelDonate"),
   openTelegram: $("#openTelegram"),
+  openTelegramDonate: $("#openTelegramDonate"),
   copyBinance: $("#copyBinance"),
   binanceId: $("#binanceId"),
   appVersion: $("#appVersion"),
   appVersionFoot: $("#appVersionFoot"),
+  appVersionText: $("#appVersionText"),
+  dockPanels: $("#dockPanels"),
+  navItems: [...document.querySelectorAll(".nav-item[data-panel]")],
+  panels: [...document.querySelectorAll(".panels > .panel")],
 };
 
 /* ------------------------------------------------------------------ */
@@ -116,6 +155,179 @@ function formatError(error) {
   if (typeof error === "string") return error;
   if (error && error.message) return error.message;
   return String(error);
+}
+
+/* ------------------------------------------------------------------ */
+/* Dock navigation, formatting, cover                                 */
+/* ------------------------------------------------------------------ */
+
+function setPanel(name) {
+  for (const item of els.navItems) {
+    item.classList.toggle("active", item.dataset.panel === name);
+  }
+  for (const panel of els.panels) {
+    panel.classList.toggle("active", panel.id === `panel-${name}`);
+  }
+  if (els.dockPanels) els.dockPanels.scrollTop = 0;
+}
+
+const intFormat = new Intl.NumberFormat("en-US");
+
+function formatInt(value) {
+  return Number.isFinite(value) ? intFormat.format(value) : "—";
+}
+
+function formatCompact(value) {
+  if (!Number.isFinite(value)) return "—";
+  if (value >= 1_000_000_000) return `${(value / 1_000_000_000).toFixed(2).replace(/\.?0+$/, "")}B`;
+  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(2).replace(/\.?0+$/, "")}M`;
+  if (value >= 1_000) return `${Math.round(value / 1_000)}K`;
+  return intFormat.format(value);
+}
+
+function formatBytes(bytes) {
+  if (!Number.isFinite(bytes) || bytes <= 0) return "—";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function statusLabel(code) {
+  switch ((code || "").toLowerCase()) {
+    case "ongoing":
+      return "مستمرة";
+    case "completed":
+      return "مكتملة";
+    case "hiatus":
+      return "متوقفة مؤقتًا";
+    case "dropped":
+      return "متروكة";
+    default:
+      return "غير معروفة";
+  }
+}
+
+function mimeLabel(mime) {
+  const value = (mime || "").toLowerCase();
+  if (value.includes("jpeg") || value.includes("jpg")) return "JPEG";
+  if (value.includes("png")) return "PNG";
+  if (value.includes("webp")) return "WebP";
+  if (value.includes("gif")) return "GIF";
+  return value ? value.replace("image/", "").toUpperCase() : "—";
+}
+
+function mimeExtension(mime) {
+  const value = (mime || "").toLowerCase();
+  if (value.includes("png")) return "png";
+  if (value.includes("webp")) return "webp";
+  if (value.includes("gif")) return "gif";
+  return "jpg";
+}
+
+function shortUrl(raw) {
+  try {
+    const parsed = new URL(raw);
+    const path = parsed.pathname.replace(/\/$/, "");
+    return `${parsed.host}${path}`;
+  } catch (_) {
+    return raw || "—";
+  }
+}
+
+function coverFileName(extension) {
+  const title = (els.bookTitle.value.trim() || "cover").replace(/[\\/:*?"<>|]/g, "_");
+  return `${title.slice(0, 70) || "cover"}-cover.${extension}`;
+}
+
+function resetCover() {
+  state.coverUrl = null;
+  state.coverDataUrl = null;
+  state.coverMime = null;
+  state.coverBytes = 0;
+  els.stagePoster.classList.add("hidden");
+  els.stagePosterImg.removeAttribute("src");
+  els.bookCover.classList.add("hidden");
+  els.bookCover.removeAttribute("src");
+  els.bookCoverFallback.classList.remove("hidden");
+  els.downloadCoverBtn.disabled = true;
+  els.stageCoverChip.classList.add("hidden");
+  els.infoCover.textContent = "—";
+}
+
+async function loadCover(result) {
+  state.coverUrl = result.coverUrl || null;
+  state.coverDataUrl = null;
+  state.coverMime = null;
+  state.coverBytes = 0;
+  els.stagePoster.classList.toggle("hidden", !state.coverUrl);
+  els.stageCoverChip.classList.toggle("hidden", !state.coverUrl);
+  els.downloadCoverBtn.disabled = !state.coverUrl;
+  els.bookCoverFallback.textContent = (result.title || "NH").trim().slice(0, 2).toUpperCase() || "NH";
+  els.bookCoverFallback.classList.remove("hidden");
+  els.bookCover.classList.add("hidden");
+  els.bookCover.removeAttribute("src");
+  els.stagePosterImg.removeAttribute("src");
+  els.infoCover.textContent = "—";
+  if (!state.coverUrl) return;
+
+  try {
+    const cover = await invoke("fetch_cover", {
+      req: {
+        url: state.coverUrl,
+        referer: els.url.value.trim() || null,
+        cookiesFile: els.cookiesFile.value.trim() || null,
+        cookiesText: els.cookiesText.value.trim() || null,
+        cookieHeader: els.cookieHeader.value.trim() || null,
+        userAgent: els.userAgent.value.trim() || null,
+      },
+    });
+    state.coverDataUrl = cover.dataUrl;
+    state.coverMime = cover.mime;
+    state.coverBytes = cover.bytes;
+    els.stagePosterImg.src = cover.dataUrl;
+    els.bookCover.src = cover.dataUrl;
+    els.bookCover.classList.remove("hidden");
+    els.bookCoverFallback.classList.add("hidden");
+    els.infoCover.textContent = `${mimeLabel(cover.mime)} · ${formatBytes(cover.bytes)}`;
+  } catch (error) {
+    // The CDN may refuse the request; fall back to the plain URL and let the
+    // image element report its own failure.
+    els.stagePosterImg.src = state.coverUrl;
+    els.bookCover.src = state.coverUrl;
+    els.bookCover.classList.remove("hidden");
+    els.infoCover.textContent = "غير متوفر";
+    appendLog(`تعذر جلب الغلاف: ${formatError(error)}`);
+  }
+}
+
+async function downloadCover() {
+  if (!state.coverUrl) {
+    toast("لا يوجد غلاف لتحميله.", "error");
+    return;
+  }
+  const extension = mimeExtension(state.coverMime);
+  const output = await dialog.save({
+    title: "حفظ الغلاف",
+    defaultPath: coverFileName(extension),
+    filters: [{ name: mimeLabel(state.coverMime), extensions: [extension] }],
+  });
+  if (!output) return;
+  try {
+    const saved = await invoke("save_cover", {
+      req: {
+        url: state.coverUrl,
+        output,
+        referer: els.url.value.trim() || null,
+        cookiesFile: els.cookiesFile.value.trim() || null,
+        cookiesText: els.cookiesText.value.trim() || null,
+        cookieHeader: els.cookieHeader.value.trim() || null,
+        userAgent: els.userAgent.value.trim() || null,
+      },
+    });
+    toast(`تم حفظ الغلاف: ${saved}`, "success");
+  } catch (error) {
+    toast(`تعذر حفظ الغلاف: ${formatError(error)}`, "error");
+  }
 }
 
 function setStatus(text, kind = "") {
@@ -160,12 +372,14 @@ function setBusy(busy, message) {
 function syncBuildButton() {
   const disabled = state.busy || state.selected.size === 0 || state.chapters.length === 0;
   const count = state.selected.size;
-  const suffix = count ? ` (${count})` : "";
   els.buildBtn.disabled = disabled;
   els.saveTxtBtn.disabled = disabled;
-  els.buildBtn.textContent = state.busy ? "جارٍ الإنشاء…" : `إنشاء EPUB${suffix}`;
-  els.saveTxtBtn.textContent = state.busy ? "جارٍ الحفظ…" : `حفظ TXT${suffix}`;
+  els.buildBtn.textContent = state.busy ? "جارٍ الإنشاء…" : "إنشاء EPUB";
+  els.saveTxtBtn.textContent = state.busy ? "جارٍ الحفظ…" : "حفظ TXT";
   els.selectedCount.textContent = `${count} محدد`;
+  els.selectedCountFoot.textContent = String(count);
+  els.statSelected.textContent = String(count);
+  els.statChapters.textContent = String(state.chapters.length);
 }
 
 /* ------------------------------------------------------------------ */
@@ -296,14 +510,54 @@ els.selectRange.addEventListener("click", () => {
 /* ------------------------------------------------------------------ */
 
 function fillMetadata(result) {
+  const title = result.title || "—";
+  const author = result.author || "—";
+  const chapters = result.chapters || [];
+  const locked = chapters.filter(
+    (chapter) => typeof chapter.url === "string" && chapter.url.includes("wtr_locked=1")
+  ).length;
+
   els.metaCard.classList.remove("hidden");
+  els.bookEmpty.classList.add("hidden");
+
   els.bookTitle.value = result.title || "";
   els.bookAuthor.value = result.author || "";
   els.bookLanguage.value = result.language || "en";
   els.bookPublisher.textContent = result.publisher || "—";
   els.bookDescription.value = result.description || "";
+  els.bookDescription.dir = "auto";
+
   els.adapterBadge.textContent = result.adapter || "—";
   els.adapterBadge.title = result.adapter || "";
+  els.bookPosterTitle.textContent = title;
+  els.bookPosterTitle.title = title;
+  els.bookPosterAuthor.textContent = author;
+  els.bookPosterAuthor.title = author;
+  els.posterState.textContent = `${formatInt(chapters.length)} فصلًا · ${statusLabel(result.status)}`;
+
+  els.stageTitle.textContent = title;
+  els.stageAuthor.textContent = author;
+  els.stageAdapter.textContent = result.adapter || "";
+  els.stageAdapter.classList.toggle("hidden", !result.adapter);
+  els.stageLang.textContent = (result.language || "").toUpperCase();
+  els.stageLang.classList.toggle("hidden", !result.language);
+
+  els.infoChapters.textContent = formatInt(chapters.length);
+  els.infoLocked.textContent = formatInt(locked);
+  els.infoViews.textContent = formatCompact(result.views);
+  els.infoReaders.textContent = formatInt(result.readers);
+  els.infoChars.textContent = formatCompact(result.chars);
+  const rating = Number(result.rating);
+  els.infoRating.textContent = Number.isFinite(rating) ? rating.toFixed(1) : "—";
+  els.infoRating.title = Number.isFinite(Number(result.ratingCount))
+    ? `${formatInt(Number(result.ratingCount))} تقييمًا`
+    : "";
+  els.infoStatus.textContent = statusLabel(result.status);
+  els.infoAdapter.textContent = result.adapter || "—";
+  els.infoUrl.textContent = shortUrl(els.url.value.trim());
+  els.infoUrl.title = els.url.value.trim();
+  els.infoParser.textContent = els.adapter.value || "تلقائي";
+
   els.bookTags.innerHTML = "";
   for (const subject of result.subjects || []) {
     const tag = document.createElement("span");
@@ -311,6 +565,8 @@ function fillMetadata(result) {
     tag.textContent = subject;
     els.bookTags.appendChild(tag);
   }
+
+  loadCover(result);
 }
 
 /* ------------------------------------------------------------------ */
@@ -339,6 +595,8 @@ async function loadChapters() {
   els.resultCard.classList.add("hidden");
   els.chaptersPanel.classList.add("hidden");
   els.metaCard.classList.add("hidden");
+  els.bookEmpty.classList.remove("hidden");
+  resetCover();
   els.log.innerHTML = "";
   resetProgress();
 
@@ -369,6 +627,7 @@ async function loadChapters() {
     els.chaptersPanel.classList.remove("hidden");
     els.resultCard.classList.add("hidden");
     renderChapters();
+    setPanel("book");
     setProgress(100, "تم جلب الفصول — اختر الفصول ثم أنشئ الكتاب");
     setStatus(
       `تم العثور على ${state.chapters.length} فصلاً عبر ${result.adapter}`,
@@ -602,6 +861,7 @@ async function loadAppVersion() {
   }
   els.appVersion.textContent = version;
   els.appVersionFoot.textContent = version;
+  if (els.appVersionText) els.appVersionText.textContent = version;
 }
 
 async function copyText(text) {
@@ -711,15 +971,25 @@ function clearAll() {
   state.selected.clear();
   state.filter = "";
   state.lastPath = null;
+  state.lastReport = null;
   els.chapterList.innerHTML = "";
   els.search.value = "";
   els.metaCard.classList.add("hidden");
+  els.bookEmpty.classList.remove("hidden");
   els.chaptersPanel.classList.add("hidden");
   els.resultCard.classList.add("hidden");
+  els.missingCard.classList.add("hidden");
   els.emptyState.classList.remove("hidden");
   els.log.innerHTML = "";
+  resetCover();
+  els.stageTitle.textContent = "Novel Hunter";
+  els.stageAuthor.textContent = "ألصق رابط الرواية في الشريط الجانبي للبدء";
+  els.stageAdapter.classList.add("hidden");
+  els.stageLang.classList.add("hidden");
+  els.posterState.textContent = "جاهزة للتصدير";
   resetProgress();
   setStatus("جاهز للبدء");
+  setPanel("source");
   syncBuildButton();
 }
 
@@ -845,9 +1115,33 @@ els.openWtrLogin.addEventListener("click", async () => {
   }
 });
 
-els.logToggle.addEventListener("click", () => {
-  els.log.classList.toggle("hidden");
-  els.logToggle.querySelector("span").textContent = els.log.classList.contains("hidden") ? "▾" : "▴";
+els.logClear.addEventListener("click", () => {
+  els.log.innerHTML = "";
+});
+
+for (const item of els.navItems) {
+  item.addEventListener("click", () => setPanel(item.dataset.panel));
+}
+
+els.supportBtn.addEventListener("click", () => openAbout("donate"));
+els.stageCoverBtn.addEventListener("click", downloadCover);
+els.downloadCoverBtn.addEventListener("click", downloadCover);
+els.bookCover.addEventListener("error", () => {
+  els.bookCover.classList.add("hidden");
+  els.bookCoverFallback.classList.remove("hidden");
+});
+els.stagePosterImg.addEventListener("error", () => {
+  els.stagePoster.classList.add("hidden");
+});
+els.bookTitle.addEventListener("input", () => {
+  const title = els.bookTitle.value.trim() || "—";
+  els.bookPosterTitle.textContent = title;
+  els.stageTitle.textContent = title;
+});
+els.bookAuthor.addEventListener("input", () => {
+  const author = els.bookAuthor.value.trim() || "—";
+  els.bookPosterAuthor.textContent = author;
+  els.stageAuthor.textContent = author;
 });
 
 /* About / Donation wiring */
@@ -865,6 +1159,14 @@ document.addEventListener("keydown", (event) => {
 });
 
 els.openTelegram.addEventListener("click", async () => {
+  try {
+    await invoke("open_browser", { url: TELEGRAM_URL });
+  } catch (error) {
+    toast(formatError(error), "error");
+  }
+});
+
+els.openTelegramDonate.addEventListener("click", async () => {
   try {
     await invoke("open_browser", { url: TELEGRAM_URL });
   } catch (error) {

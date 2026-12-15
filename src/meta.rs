@@ -15,6 +15,13 @@ pub struct BookMeta {
     pub cover_url: Option<String>,
     pub series_name: Option<String>,
     pub series_index: Option<String>,
+    /// Site-reported state ("ongoing", "completed", ...), when the site exposes it.
+    pub status: Option<String>,
+    pub views: Option<u64>,
+    pub readers: Option<u64>,
+    pub chars: Option<u64>,
+    pub rating: Option<f64>,
+    pub rating_count: Option<u64>,
 }
 
 impl Default for BookMeta {
@@ -30,6 +37,12 @@ impl Default for BookMeta {
             cover_url: None,
             series_name: None,
             series_index: None,
+            status: None,
+            views: None,
+            readers: None,
+            chars: None,
+            rating: None,
+            rating_count: None,
         }
     }
 }
@@ -197,5 +210,11 @@ pub fn from_document(doc: &Document, url: &url::Url) -> BookMeta {
         cover_url,
         series_name: None,
         series_index: None,
+        status: None,
+        views: None,
+        readers: None,
+        chars: None,
+        rating: None,
+        rating_count: None,
     }
 }

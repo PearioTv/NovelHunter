@@ -4142,6 +4142,30 @@ impl Adapter for WtrLabAdapter {
         if meta.publisher.trim().is_empty() {
             meta.publisher = "WTR-Lab".to_string();
         }
+        if let Some(root) = wtr_serie_root(doc) {
+            meta.status = root
+                .get("status")
+                .and_then(wtr_i64)
+                .map(wtr_status_code)
+                .map(str::to_string);
+            meta.views = root
+                .get("view")
+                .and_then(wtr_i64)
+                .and_then(|value| u64::try_from(value).ok());
+            meta.readers = root
+                .get("in_library")
+                .and_then(wtr_i64)
+                .and_then(|value| u64::try_from(value).ok());
+            meta.chars = root
+                .get("char_count")
+                .and_then(wtr_i64)
+                .and_then(|value| u64::try_from(value).ok());
+            meta.rating = root.get("rating").and_then(wtr_f64);
+            meta.rating_count = root
+                .get("total_rate")
+                .and_then(wtr_i64)
+                .and_then(|value| u64::try_from(value).ok());
+        }
     }
 
     fn cover(&self, doc: &Document) -> Option<String> {
@@ -4224,6 +4248,22 @@ fn wtr_page_info(doc: &Document, url: &url::Url) -> Result<WtrPageInfo> {
 fn wtr_i64(value: &serde_json::Value) -> Option<i64> {
     value
         .as_i64()
+        .or_else(|| value.as_str().and_then(|text| text.trim().parse().ok()))
+}
+
+/// WTR-Lab story state as stored in `serie_data.status`.
+fn wtr_status_code(value: i64) -> &'static str {
+    match value {
+        1 => "completed",
+        2 => "hiatus",
+        3 => "dropped",
+        _ => "ongoing",
+    }
+}
+
+fn wtr_f64(value: &serde_json::Value) -> Option<f64> {
+    value
+        .as_f64()
         .or_else(|| value.as_str().and_then(|text| text.trim().parse().ok()))
 }
 

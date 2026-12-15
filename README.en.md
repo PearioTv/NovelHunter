@@ -35,6 +35,7 @@ Most novel downloaders are fragile browser extensions or Python scripts that nee
 | 🛡️ **Automatic Cloudflare handling** | Through the app's **own embedded WebView2 renderer** — a fully invisible window, no Edge or Chrome. |
 | 🧹 **Always a clean book** | Failed chapters are never replaced with placeholder text: they are omitted and reported in a sidecar file. |
 | 📚 **Standards-compliant EPUB 3** | Validated with **EPUBCheck 5.2.1**: `0 errors / 0 warnings`. |
+| 🪟 **New desk UI** | A floating glass dock with four tabs, the real cover with a download button, and live book stats pulled from the site. |
 
 > **Note:** inspired by the concept of the WebToEpub extension, but rebuilt from scratch as a standalone app. Not affiliated with the original project.
 

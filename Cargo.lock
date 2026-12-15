@@ -4605,7 +4605,7 @@ dependencies = [
 
 [[package]]
 name = "webtoepub"
-version = "1.0.33"
+version = "1.0.34"
 dependencies = [
  "aes-gcm",
  "anyhow",

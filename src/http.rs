@@ -103,6 +103,54 @@ impl HttpClient {
         })
     }
 
+    /// Build a client from the same cookie sources the GUI submits (cookie
+    /// file, pasted export, raw header).  Used for one-off requests such as
+    /// saving the cover image without running the whole pipeline.
+    pub fn client_from_sources(
+        delay_ms: u64,
+        user_agent: Option<&str>,
+        cookies_file: Option<&Path>,
+        cookies_text: Option<&str>,
+        cookie_header: Option<&str>,
+    ) -> Result<HttpClient> {
+        let mut cookies = match cookies_file {
+            Some(path) => load_cookies_file(path)?,
+            None => Vec::new(),
+        };
+        let mut header = cookie_header.and_then(normalize_cookie_header);
+
+        if let Some(raw) = cookie_header {
+            let raw = raw.trim();
+            if looks_like_json_cookies(raw) || looks_like_netscape(raw) {
+                cookies.extend(parse_cookie_export(raw));
+                header = None;
+            }
+        }
+
+        if let Some(text) = cookies_text {
+            let text = text.trim();
+            if !text.is_empty() {
+                if looks_like_netscape(text) || looks_like_json_cookies(text) {
+                    cookies.extend(parse_cookie_export(text));
+                } else if let Some(parsed) = normalize_cookie_header(text) {
+                    header = Some(match header {
+                        Some(existing) if !existing.trim().is_empty() => {
+                            format!("{}; {}", existing.trim_end_matches(';'), parsed)
+                        }
+                        _ => parsed,
+                    });
+                }
+            }
+        }
+
+        HttpClient::with_options(
+            delay_ms,
+            user_agent.unwrap_or(USER_AGENT),
+            cookies,
+            header,
+        )
+    }
+
     /// Enable or disable the real-browser fallback (enabled by default).
     pub fn set_browser_fallback(&mut self, enabled: bool) {
         self.browser_fallback = enabled;
